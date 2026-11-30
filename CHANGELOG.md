@@ -16,20 +16,20 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Enable trimmed publish for the service
 - Tests to achieve 100% line coverage across all testable projects
 - Enable Native AOT compilation for published service
-- Return 304 Not Modified from JsonMiddleware when the client's If-None-Match header matches the response ETag, avoiding a full re-transformed body on repeat metadata requests (#101)
-- Added a --self-test command-line switch to the server and run it in the Docker final stage at build time, so an image whose server binary cannot start fails the build (#136)
+- Return 304 Not Modified from JsonMiddleware when If-None-Match matches the response ETag (#101)
+- Added a --self-test switch to the server, run in the Docker final stage to fail broken builds (#136)
 ### Fixed
 - Use EphemeralKeySet when loading HTTPS certificate to fix Docker container startup failure
-- Re-enabled Native AOT compilation and trimming by adding SuppressTrimAnalysisWarnings to suppress third-party IL2104 warnings blocking dotnet publish
-- Cache file writes are now atomic - use write-to-temp-then-rename to prevent corrupt cache entries from interrupted or concurrent writes
-- Mixed-case upstream host names in the nuget.org index are now proxied correctly instead of being returned unrewritten (#104)
-- Fixed pre-commit build check failures caused by MSBuild backslash path separators, missing PackageReference asset metadata, and an outdated test package set incompatible with the AOT xunit runner
-- Fixed a HIGH severity OpenSSL vulnerability (CVE-2026-45447) in the published container image by switching the base image from the frozen 10.0-preview-noble-chiseled tag to the actively rebuilt 10.0-noble-chiseled GA tag
-- Search and autocomplete requests through the proxy now forward the client's query string and route to the correct nuget.org search upstream, instead of returning unfiltered results or a 405 (#98)
-- Weak upstream ETag handling in JsonDownloader and JsonMiddleware - normalise ETags (including weak W/"...") via shared ETagExtensions helper to prevent malformed headers causing 500s (#97)
-- Proxy configuration is now validated at startup, so a misconfigured server fails fast with a clear error instead of returning 500 on every request: at least one upstream URL is required, and all upstream URLs and the public URL must be absolute http(s) URIs; the default settings now use the correct Proxy:UpstreamUrls key (#105)
+- Re-enabled Native AOT and trimming, using SuppressTrimAnalysisWarnings for third-party IL2104
+- Cache file writes are now atomic (write-to-temp-then-rename) to prevent corrupt cache entries
+- Mixed-case upstream host names in the nuget.org index are now proxied correctly (#104)
+- Fixed pre-commit build checks: MSBuild path separators, PackageReference assets and test packages
+- Fixed OpenSSL CVE-2026-45447 in the container image by moving to the 10.0-noble-chiseled base tag
+- Search and autocomplete now forward the query string and route to the right search upstream (#98)
+- Normalise weak upstream ETags via a shared ETagExtensions helper to prevent 500s (#97)
+- Proxy configuration is validated at startup so misconfiguration fails fast instead of 500s (#105)
 - Corrected misspelled vulnerability path prefix so extended JSON cache max-age is applied (#103)
-- Build check errors by removing the redundant pre-release ILCompiler pin and the obsolete binder source generator property
+- Build check errors by removing the pre-release ILCompiler pin and obsolete binder generator property
 - Benchmark test now runs in-process so the net11.0 toolchain no longer fails the pre-commit build
 - Duplicate logging EventId for CachedPackage - #139
 ### Changed
@@ -40,17 +40,17 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Dependencies - Updated FunFair.Test.Common to 6.2.25.2243
 - Dependencies - Updated FunFair.Test.Source.Generator to 6.2.25.2243
 - Dependencies - Updated Microsoft.Extensions to 10.0.8
-- perf: Replace JSON+Base64Url cache format with binary format to eliminate per-request decompression overhead
-- perf: Stream .nupkg package downloads and cache reads instead of buffering whole files in memory (#100)
+- perf: Replace JSON+Base64Url cache format with binary format to avoid per-request decompression
+- perf: Stream .nupkg package downloads and cache reads instead of buffering in memory (#100)
 - Target .NET 11 (net11.0) in all projects
 - Container base image moved to the .NET 11 runtime-deps 11.0-resolute-chiseled image
-- Enable the runtime-async compiler feature across all projects, allowing the runtime to schedule async state machines more efficiently
+- Enable the runtime-async compiler feature across all projects for more efficient async scheduling
 - SDK - Updated DotNet SDK to 11.0.100
-- Replaced Microsoft.Extensions.Http.Polly with Microsoft.Extensions.Http.Resilience for HTTP concurrency limiting and timeouts; resilience middleware now handles rate limiter and timeout rejections - #139
+- Replaced Microsoft.Extensions.Http.Polly with Microsoft.Extensions.Http.Resilience - #139
 - Path lookup sets now use FrozenSet for faster, immutable lookups - #139
 ### Deprecated
 ### Removed
-- Serilog.Enrichers.Demystifier as Ben.Demystifier is incompatible with Native AOT (IL2104/IL3000/IL3002)
+- Serilog.Enrichers.Demystifier as Ben.Demystifier is incompatible with Native AOT
 ### Deployment Changes
 
 <!--
