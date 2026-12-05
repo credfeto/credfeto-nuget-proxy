@@ -1,0 +1,42 @@
+using Credfeto.Nuget.Proxy.Logic.Filtering;
+using FunFair.Test.Common;
+using Xunit;
+
+namespace Credfeto.Nuget.Proxy.Logic.Tests.Filtering;
+
+public sealed class VersionListingPathsTests : LoggingTestBase
+{
+    public VersionListingPathsTests(ITestOutputHelper output)
+        : base(output) { }
+
+    [Theory]
+    [InlineData("/v3-flatcontainer/newtonsoft.json/index.json", VersionListingKind.FLAT_CONTAINER_INDEX)]
+    [InlineData("/v3/flatcontainer/newtonsoft.json/index.json", VersionListingKind.FLAT_CONTAINER_INDEX)]
+    [InlineData("/V3-FLATCONTAINER/Newtonsoft.Json/INDEX.JSON", VersionListingKind.FLAT_CONTAINER_INDEX)]
+    [InlineData("/v3/registration5-gz-semver2/newtonsoft.json/index.json", VersionListingKind.REGISTRATION_INDEX)]
+    [InlineData("/v3/registration5-semver1/newtonsoft.json/index.json", VersionListingKind.REGISTRATION_INDEX)]
+    [InlineData(
+        "/v3/registration5-gz-semver2/newtonsoft.json/page/1.0.0/2.0.0.json",
+        VersionListingKind.REGISTRATION_PAGE
+    )]
+    [InlineData("/v3/registration5-gz-semver2/newtonsoft.json/1.0.0.json", VersionListingKind.NONE)]
+    [InlineData("/v3-flatcontainer/newtonsoft.json/1.0.0/newtonsoft.json.1.0.0.nupkg", VersionListingKind.NONE)]
+    [InlineData("/v3/index.json", VersionListingKind.NONE)]
+    [InlineData("/v3/catalog0/index.json", VersionListingKind.NONE)]
+    [InlineData("/v3/vulnerabilities/index.json", VersionListingKind.NONE)]
+    public static void Classify_IdentifiesVersionListings(string path, VersionListingKind expected)
+    {
+        Assert.Equal(expected: expected, actual: VersionListingPaths.Classify(path));
+    }
+
+    [Fact]
+    public void RegistrationIndexPathForPage_ReturnsThePackageIndex()
+    {
+        Assert.Equal(
+            expected: "/v3/registration5-gz-semver2/newtonsoft.json/index.json",
+            actual: VersionListingPaths.RegistrationIndexPathForPage(
+                "/v3/registration5-gz-semver2/newtonsoft.json/page/1.0.0/2.0.0.json"
+            )
+        );
+    }
+}

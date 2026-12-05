@@ -1,4 +1,4 @@
-﻿using Credfeto.Nuget.Proxy.Models.Config;
+using Credfeto.Nuget.Proxy.Models.Config;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -19,6 +19,11 @@ public sealed class ProxyServerConfigTests : LoggingTestBase
         Assert.Equal(expected: "/data/.json", actual: config.Metadata);
         Assert.Equal(expected: "/data/packages", actual: config.Packages);
         Assert.Equal(expected: 60, actual: config.JsonMaxAgeSeconds);
+        Assert.True(
+            config.Filtering.IncludePreRelease,
+            userMessage: "Expected pre-release versions to be included by default"
+        );
+        Assert.Equal(expected: 0, actual: config.Filtering.MaxVersions);
     }
 
     [Fact]

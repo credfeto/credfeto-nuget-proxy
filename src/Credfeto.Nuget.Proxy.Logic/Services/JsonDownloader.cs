@@ -1,13 +1,10 @@
 using System;
-using System.Buffers.Text;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Nuget.Proxy.Extensions;
@@ -212,12 +209,10 @@ public sealed class JsonDownloader : IJsonDownloader
             );
         }
 
-        return new(Json: json, ETag: string.IsNullOrEmpty(jsonMetadata.Etag) ? HashJson(json) : jsonMetadata.Etag);
-    }
-
-    private static string HashJson(string json)
-    {
-        return Base64Url.EncodeToString(SHA512.HashData(Encoding.UTF8.GetBytes(json)));
+        return new(
+            Json: json,
+            ETag: string.IsNullOrEmpty(jsonMetadata.Etag) ? JsonHash.Compute(json) : jsonMetadata.Etag
+        );
     }
 
     private static void AddEtag(HttpClient client, in JsonMetadata cached)
