@@ -1,3 +1,4 @@
+using System;
 using Credfeto.Nuget.Proxy.Models.Config;
 using FunFair.Test.Common;
 using Xunit;
@@ -16,7 +17,19 @@ public sealed class FilteringConfigTests : LoggingTestBase
 
         Assert.True(config.IncludePreRelease, userMessage: "Expected pre-release versions to be included by default");
         Assert.Equal(expected: 0, actual: config.MaxVersions);
+        Assert.Equal(expected: TimeSpan.Zero, actual: config.MinAge);
         Assert.False(config.IsEnabled, userMessage: "Expected filtering to be disabled by default");
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(-1, false)]
+    [InlineData(1, true)]
+    public static void IsEnabled_DependsOnMinAge(long minAgeTicks, bool expected)
+    {
+        FilteringConfig config = new() { MinAge = TimeSpan.FromTicks(minAgeTicks) };
+
+        Assert.Equal(expected: expected, actual: config.IsEnabled);
     }
 
     [Theory]

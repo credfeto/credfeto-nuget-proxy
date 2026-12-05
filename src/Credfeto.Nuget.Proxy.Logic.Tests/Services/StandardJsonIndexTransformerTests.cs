@@ -2,6 +2,7 @@ using System;
 using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
 using Credfeto.Nuget.Proxy.Models.Config;
 using FunFair.Test.Common;
@@ -30,6 +31,7 @@ public sealed class StandardJsonIndexTransformerTests : LoggingTestBase
         this._transformer = new Credfeto.Nuget.Proxy.Logic.Services.StandardJsonIndexTransformer(
             Options.Create(Config),
             this._jsonDownloader,
+            GetSubstitute<ICurrentTimeSource>(),
             this.GetTypedLogger<Credfeto.Nuget.Proxy.Logic.Services.StandardJsonIndexTransformer>()
         );
     }
@@ -197,6 +199,7 @@ public sealed class StandardJsonIndexTransformerTests : LoggingTestBase
         IJsonTransformer transformer = new Credfeto.Nuget.Proxy.Logic.Services.StandardJsonIndexTransformer(
             Options.Create(configWithEmpty),
             downloader,
+            GetSubstitute<ICurrentTimeSource>(),
             this.GetTypedLogger<Credfeto.Nuget.Proxy.Logic.Services.StandardJsonIndexTransformer>()
         );
 

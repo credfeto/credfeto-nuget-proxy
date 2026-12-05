@@ -129,6 +129,10 @@ internal static class ServerStartup
                 validation: ProxyServerConfigValidation.MaxVersionsIsNotNegative,
                 failureMessage: "Proxy:Filtering:MaxVersions must not be negative"
             )
+            .Validate(
+                validation: ProxyServerConfigValidation.MinAgeIsNotNegative,
+                failureMessage: "Proxy:Filtering:MinAge must not be negative"
+            )
             .ValidateOnStart();
 
         builder

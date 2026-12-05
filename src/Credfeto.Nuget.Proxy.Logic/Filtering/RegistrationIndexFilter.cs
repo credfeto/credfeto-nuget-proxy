@@ -1,24 +1,45 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Linq;
 using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.Date.Interfaces;
+using Credfeto.Nuget.Proxy.Logic.Filtering.LoggingExtensions;
+using Microsoft.Extensions.Logging;
 
 namespace Credfeto.Nuget.Proxy.Logic.Filtering;
 
 public sealed class RegistrationIndexFilter
 {
+    private readonly ICurrentTimeSource _currentTimeSource;
     private readonly VersionFilter _filter;
     private readonly IJsonDownloader _jsonDownloader;
+    private readonly ILogger _logger;
     private readonly string _upstreamPrefix;
 
-    public RegistrationIndexFilter(VersionFilter filter, IJsonDownloader jsonDownloader, string upstreamBaseUrl)
+    [SuppressMessage(
+        category: "FunFair.CodeAnalysis",
+        checkId: "FFS0024: ILogger parameters on leaf classes should not be ILogger but ILogger<T>",
+        Justification = "Created by each transformer rather than resolved, so it logs through the transformer's logger"
+    )]
+    public RegistrationIndexFilter(
+        VersionFilter filter,
+        IJsonDownloader jsonDownloader,
+        ICurrentTimeSource currentTimeSource,
+        string upstreamBaseUrl,
+        ILogger logger
+    )
     {
         this._filter = filter;
         this._jsonDownloader = jsonDownloader;
+        this._currentTimeSource = currentTimeSource;
         this._upstreamPrefix = upstreamBaseUrl.TrimEnd('/') + "/";
+        this._logger = logger;
     }
 
     public async ValueTask<string?> FilterIndexAsync(
@@ -34,8 +55,11 @@ public sealed class RegistrationIndexFilter
             return null;
         }
 
+        AgeLimit? ageLimit = this.GetAgeLimit();
+
         IReadOnlyList<LoadedRegistrationPage>? loaded = await this.LoadPagesAsync(
             pages: pages,
+            ageLimit: ageLimit,
             userAgent: userAgent,
             cancellationToken: cancellationToken
         );
@@ -45,7 +69,8 @@ public sealed class RegistrationIndexFilter
             return null;
         }
 
-        IReadOnlySet<string> allowed = this.SelectAllowed(loaded);
+        IReadOnlySet<string> allowed = this.SelectAllowed(loaded: loaded, ageLimit: ageLimit);
+        this.LogHeldBack(leaves: loaded.SelectMany(page => page.Leaves), ageLimit: ageLimit);
 
         // Every surviving page carries its leaves inline, so a client reads the whole listing in one request
         JsonNode[] filteredPages =
@@ -78,7 +103,95 @@ public sealed class RegistrationIndexFilter
             return null;
         }
 
+        AgeLimit? ageLimit = this.GetAgeLimit();
+
         // The versions a page may keep depend on every version of the package, so they come from the index
+        IReadOnlyList<LoadedRegistrationPage>? loaded = await this.LoadIndexAsync(
+            indexUri: indexUri,
+            ageLimit: ageLimit,
+            userAgent: userAgent,
+            cancellationToken: cancellationToken
+        );
+
+        if (loaded is null)
+        {
+            return null;
+        }
+
+        IReadOnlySet<string> allowed = this.SelectAllowed(loaded: loaded, ageLimit: ageLimit);
+        List<JsonNode> leaves = VersionListingJson.Detach(items);
+        this.LogHeldBack(leaves: leaves, ageLimit: ageLimit);
+
+        if (BuildPage(page: page, leaves: leaves, allowed: allowed) is null)
+        {
+            page["items"] = new JsonArray();
+            page["count"] = 0;
+        }
+
+        return page.ToJsonString();
+    }
+
+    public async ValueTask<IReadOnlySet<string>?> GetTooYoungVersionsAsync(
+        Uri indexUri,
+        ProductInfoHeaderValue? userAgent,
+        CancellationToken cancellationToken
+    )
+    {
+        AgeLimit? ageLimit = this.GetAgeLimit();
+
+        if (ageLimit is null)
+        {
+            return FrozenSet<string>.Empty;
+        }
+
+        IReadOnlyList<LoadedRegistrationPage>? loaded = await this.LoadIndexAsync(
+            indexUri: indexUri,
+            ageLimit: ageLimit,
+            userAgent: userAgent,
+            cancellationToken: cancellationToken
+        );
+
+        if (loaded is null)
+        {
+            return null;
+        }
+
+        List<JsonNode> tooYoung =
+        [
+            .. loaded.SelectMany(page => page.Leaves).Where(leaf => IsTooYoung(leaf: leaf, ageLimit: ageLimit)),
+        ];
+
+        this.LogHeldBack(leaves: tooYoung, ageLimit: ageLimit);
+
+        // Flat container listings carry no build metadata, so versions are matched without it
+        return tooYoung
+            .Select(GetLeafVersion)
+            .OfType<string>()
+            .Select(PackageVersionComparer.StripMetadata)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private AgeLimit? GetAgeLimit()
+    {
+        if (!this._filter.HasMinAge)
+        {
+            return null;
+        }
+
+        // Sampled once per response so every version in it is judged against the same moment
+        DateTimeOffset now = this._currentTimeSource.UtcNow();
+        DateTimeOffset? cutoff = this._filter.GetPublishedCutoff(now);
+
+        return cutoff is null ? null : new AgeLimit(Now: now, Cutoff: cutoff.Value);
+    }
+
+    private async ValueTask<IReadOnlyList<LoadedRegistrationPage>?> LoadIndexAsync(
+        Uri indexUri,
+        AgeLimit? ageLimit,
+        ProductInfoHeaderValue? userAgent,
+        CancellationToken cancellationToken
+    )
+    {
         JsonResponse indexResponse = await this._jsonDownloader.ReadUpstreamAsync(
             requestUri: indexUri,
             userAgent: userAgent,
@@ -93,37 +206,30 @@ public sealed class RegistrationIndexFilter
             return null;
         }
 
-        IReadOnlyList<LoadedRegistrationPage>? loaded = await this.LoadPagesAsync(
+        return await this.LoadPagesAsync(
             pages: pages,
+            ageLimit: ageLimit,
             userAgent: userAgent,
             cancellationToken: cancellationToken
         );
-
-        if (loaded is null)
-        {
-            return null;
-        }
-
-        IReadOnlySet<string> allowed = this.SelectAllowed(loaded);
-
-        if (BuildPage(page: page, leaves: VersionListingJson.Detach(items), allowed: allowed) is null)
-        {
-            page["items"] = new JsonArray();
-            page["count"] = 0;
-        }
-
-        return page.ToJsonString();
     }
 
-    private IReadOnlySet<string> SelectAllowed(IReadOnlyList<LoadedRegistrationPage> loaded)
+    private IReadOnlySet<string> SelectAllowed(IReadOnlyList<LoadedRegistrationPage> loaded, AgeLimit? ageLimit)
     {
-        return this._filter.SelectAllowed(
-            loaded.SelectMany(page => page.Leaves).Select(GetLeafVersion).OfType<string>()
-        );
+        return this._filter.SelectAllowed(EligibleVersions(leaves: loaded.SelectMany(page => page.Leaves), ageLimit));
+    }
+
+    private static IEnumerable<string> EligibleVersions(IEnumerable<JsonNode> leaves, AgeLimit? ageLimit)
+    {
+        return leaves
+            .Where(leaf => !IsTooYoung(leaf: leaf, ageLimit: ageLimit))
+            .Select(GetLeafVersion)
+            .OfType<string>();
     }
 
     private async ValueTask<IReadOnlyList<LoadedRegistrationPage>?> LoadPagesAsync(
         JsonArray pages,
+        AgeLimit? ageLimit,
         ProductInfoHeaderValue? userAgent,
         CancellationToken cancellationToken
     )
@@ -139,7 +245,8 @@ public sealed class RegistrationIndexFilter
         int candidates = 0;
 
         // Pages are in ascending version order, so walking down from the highest page can stop once enough
-        // candidates are found: no lower page can hold a version that would make the cut
+        // candidates are found: no lower page can hold a version that would make the cut. Versions too young
+        // to serve are not candidates, so a page of only recent releases does not stop the walk.
         for (int index = pageObjects.Count - 1; index >= 0 && !this._filter.HasEnough(candidates); --index)
         {
             JsonObject page = pageObjects[index];
@@ -155,7 +262,7 @@ public sealed class RegistrationIndexFilter
             }
 
             List<JsonNode> detached = VersionListingJson.Detach(leaves);
-            candidates += detached.Select(GetLeafVersion).OfType<string>().Count(this._filter.IsCandidate);
+            candidates += EligibleVersions(leaves: detached, ageLimit: ageLimit).Count(this._filter.IsCandidate);
             loaded.Add(new(Page: page, Leaves: detached));
         }
 
@@ -217,6 +324,40 @@ public sealed class RegistrationIndexFilter
             || StringComparer.Ordinal.Equals(x: uri.Scheme, y: Uri.UriSchemeHttp);
     }
 
+    private void LogHeldBack(IEnumerable<JsonNode> leaves, AgeLimit? ageLimit)
+    {
+        if (ageLimit is null || !this._logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        AgeLimit limit = ageLimit.Value;
+
+        foreach (JsonNode leaf in leaves)
+        {
+            this.LogIfHeldBack(leaf: leaf, ageLimit: limit);
+        }
+    }
+
+    private void LogIfHeldBack(JsonNode leaf, in AgeLimit ageLimit)
+    {
+        JsonObject? catalogEntry = GetCatalogEntry(leaf);
+        DateTimeOffset? published = GetPublished(catalogEntry);
+        string? version = VersionListingJson.GetString(catalogEntry?["version"]);
+
+        if (version is null || published is null || !VersionFilter.IsTooYoung(published.Value, ageLimit.Cutoff))
+        {
+            return;
+        }
+
+        this._logger.VersionHeldBackByAge(
+            packageId: VersionListingJson.GetString(catalogEntry?["id"]) ?? "unknown",
+            version: version,
+            age: ageLimit.Now - published.Value,
+            minAge: this._filter.MinAge
+        );
+    }
+
     private static JsonObject? BuildPage(JsonObject page, IReadOnlyList<JsonNode> leaves, IReadOnlySet<string> allowed)
     {
         List<JsonNode> kept = [.. leaves.Where(leaf => IsKept(leaf: leaf, allowed: allowed))];
@@ -249,10 +390,42 @@ public sealed class RegistrationIndexFilter
         return version is null || allowed.Contains(version);
     }
 
+    private static bool IsTooYoung(JsonNode leaf, AgeLimit? ageLimit)
+    {
+        if (ageLimit is null)
+        {
+            return false;
+        }
+
+        DateTimeOffset? published = GetPublished(GetCatalogEntry(leaf));
+
+        // A leaf without a readable publish date cannot be judged, so it is left as upstream sent it
+        return published is not null && VersionFilter.IsTooYoung(published.Value, ageLimit.Value.Cutoff);
+    }
+
+    private static DateTimeOffset? GetPublished(JsonObject? catalogEntry)
+    {
+        string? published = VersionListingJson.GetString(catalogEntry?["published"]);
+
+        return
+            published is not null
+            && DateTimeOffset.TryParse(
+                input: published,
+                formatProvider: CultureInfo.InvariantCulture,
+                styles: DateTimeStyles.AssumeUniversal,
+                out DateTimeOffset value
+            )
+            ? value
+            : null;
+    }
+
     private static string? GetLeafVersion(JsonNode leaf)
     {
-        return leaf is JsonObject leafObject && leafObject["catalogEntry"] is JsonObject catalogEntry
-            ? VersionListingJson.GetString(catalogEntry["version"])
-            : null;
+        return VersionListingJson.GetString(GetCatalogEntry(leaf)?["version"]);
+    }
+
+    private static JsonObject? GetCatalogEntry(JsonNode leaf)
+    {
+        return leaf is JsonObject leafObject ? leafObject["catalogEntry"] as JsonObject : null;
     }
 }

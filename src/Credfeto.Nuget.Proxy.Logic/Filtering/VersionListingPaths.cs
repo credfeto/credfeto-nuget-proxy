@@ -29,8 +29,26 @@ public static partial class VersionListingPaths
         return RegistrationPage().Replace(input: pagePath, replacement: "${package}/index.json");
     }
 
+    public static string? FlatContainerPackageId(string path)
+    {
+        Match match = FlatContainerIndex().Match(path);
+
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        string packageId = match.Groups["package"].Value;
+
+        // Only a well-formed package id is used to build another upstream path, so ".." and escapes cannot steer it
+        return PackageId().IsMatch(packageId) ? packageId : null;
+    }
+
+    [GeneratedRegex(pattern: @"^\w+(?:[.-]\w+)*$", options: OPTIONS, matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS)]
+    private static partial Regex PackageId();
+
     [GeneratedRegex(
-        pattern: @"^/(?:[^/]+/)*[^/]*flatcontainer/[^/]+/index\.json$",
+        pattern: @"^/(?:[^/]+/)*[^/]*flatcontainer/(?<package>[^/]+)/index\.json$",
         options: OPTIONS,
         matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
     )]
