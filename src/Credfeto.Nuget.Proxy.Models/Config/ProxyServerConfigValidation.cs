@@ -26,6 +26,11 @@ public static class ProxyServerConfigValidation
         return config.Filtering.MaxVersions >= 0;
     }
 
+    public static bool MinAgeIsNotNegative(ProxyServerConfig config)
+    {
+        return config.Filtering.MinAge >= TimeSpan.Zero;
+    }
+
     public static bool IsPlaceholderPublicUrl(ProxyServerConfig config)
     {
         return StringComparer.Ordinal.Equals(x: config.PublicUrl, y: PlaceholderPublicUrl);

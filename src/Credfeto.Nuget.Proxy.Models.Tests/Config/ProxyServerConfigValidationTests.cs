@@ -1,3 +1,4 @@
+using System;
 using Credfeto.Nuget.Proxy.Models.Config;
 using FunFair.Test.Common;
 using Xunit;
@@ -153,6 +154,17 @@ public sealed class ProxyServerConfigValidationTests : LoggingTestBase
         ProxyServerConfig config = new() { Filtering = new() { MaxVersions = maxVersions } };
 
         Assert.Equal(expected: expected, actual: ProxyServerConfigValidation.MaxVersionsIsNotNegative(config));
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(-1, false)]
+    public static void MinAgeIsNotNegative_DependsOnMinAge(long minAgeTicks, bool expected)
+    {
+        ProxyServerConfig config = new() { Filtering = new() { MinAge = TimeSpan.FromTicks(minAgeTicks) } };
+
+        Assert.Equal(expected: expected, actual: ProxyServerConfigValidation.MinAgeIsNotNegative(config));
     }
 
     [Fact]

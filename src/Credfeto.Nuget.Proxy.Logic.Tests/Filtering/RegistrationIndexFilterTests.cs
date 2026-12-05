@@ -1,11 +1,15 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Logic.Filtering;
 using Credfeto.Nuget.Proxy.Models.Config;
 using FunFair.Test.Common;
+using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Xunit;
 
@@ -19,12 +23,36 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
     private const string LOW_PAGE_URI = REGISTRATION + "/page/1.0.0/1.1.0.json";
     private const string HIGH_PAGE_URI = REGISTRATION + "/page/2.0.0-beta/2.1.0.json";
 
+    private static readonly DateTimeOffset Now = new(
+        year: 2026,
+        month: 6,
+        day: 1,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        offset: TimeSpan.Zero
+    );
+
+    private static readonly TimeSpan MinAge = TimeSpan.FromDays(7);
+
+    private static readonly TimeSpan JustTooYoung = MinAge - TimeSpan.FromTicks(1);
+
+    private readonly ICurrentTimeSource _currentTimeSource;
+    private readonly List<string> _heldBackVersions;
     private readonly IJsonDownloader _jsonDownloader;
+    private readonly ILogger _logger;
 
     public RegistrationIndexFilterTests(ITestOutputHelper output)
         : base(output)
     {
         this._jsonDownloader = GetSubstitute<IJsonDownloader>();
+        this._currentTimeSource = GetSubstitute<ICurrentTimeSource>();
+        this._currentTimeSource.UtcNow().Returns(Now);
+        this._logger = GetSubstitute<ILogger>();
+
+        // Sort order: call order
+        this._heldBackVersions = [];
+        this.CaptureHeldBackVersions();
     }
 
     [Fact]
@@ -232,9 +260,274 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
         Assert.Null(filtered);
     }
 
+    [Fact]
+    public async Task FilterIndexAsync_KeepsVersionsExactlyMinAgeOld_AndDropsYoungerOnesAsync()
+    {
+        string old = AgedLeaf(version: "1.0.0", age: MinAge * 2);
+        string boundary = AgedLeaf(version: "1.1.0", age: MinAge);
+        string young = AgedLeaf(version: "1.2.0", age: JustTooYoung);
+        string index = Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.2.0", old, boundary, young));
+
+        string? filtered = await this.CreateFilter(new() { MinAge = MinAge })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(
+            expected: Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", old, boundary)),
+            actual: filtered
+        );
+        await this.DidNotDownloadAnythingAsync();
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_KeepsVersionsWithoutAReadablePublishDateAsync()
+    {
+        string noDate = Leaf("1.0.0");
+        string badDate = LeafPublishedAt(version: "1.1.0", published: "not a date");
+        string young = AgedLeaf(version: "1.2.0", age: TimeSpan.Zero);
+        string index = Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.2.0", noDate, badDate, young));
+
+        string? filtered = await this.CreateFilter(new() { MinAge = MinAge })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(
+            expected: Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", noDate, badDate)),
+            actual: filtered
+        );
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_CombinesMinAge_WithIncludePreReleaseAsync()
+    {
+        string stable = AgedLeaf(version: "1.0.0", age: MinAge * 2);
+        string oldBeta = AgedLeaf(version: "1.1.0-beta", age: MinAge * 2);
+        string youngStable = AgedLeaf(version: "1.1.0", age: JustTooYoung);
+        string index = Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", stable, oldBeta, youngStable));
+
+        string? filtered = await this.CreateFilter(new() { IncludePreRelease = false, MinAge = MinAge })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(
+            expected: Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.0.0", stable)),
+            actual: filtered
+        );
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_KeepsWalkingDown_WhenTheHighestPageIsTooYoungForMaxVersionsAsync()
+    {
+        string index = Index(
+            RemotePage(uri: LOW_PAGE_URI, lower: "1.0.0", upper: "1.1.0", count: 2),
+            RemotePage(uri: HIGH_PAGE_URI, lower: "2.0.0", upper: "2.1.0", count: 2)
+        );
+        string lowOne = AgedLeaf(version: "1.0.0", age: MinAge * 3);
+        string lowTwo = AgedLeaf(version: "1.1.0", age: MinAge * 2);
+        this.Upstream(
+            uri: LOW_PAGE_URI,
+            json: FetchedPageOf(uri: LOW_PAGE_URI, lower: "1.0.0", upper: "1.1.0", lowOne, lowTwo)
+        );
+        this.Upstream(
+            uri: HIGH_PAGE_URI,
+            json: FetchedPageOf(
+                uri: HIGH_PAGE_URI,
+                lower: "2.0.0",
+                upper: "2.1.0",
+                AgedLeaf(version: "2.0.0", age: JustTooYoung),
+                AgedLeaf(version: "2.1.0", age: TimeSpan.Zero)
+            )
+        );
+
+        string? filtered = await this.CreateFilter(new() { MaxVersions = 1, MinAge = MinAge })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        string expectedPage =
+            $$"""{"@id":"{{LOW_PAGE_URI}}","count":1,"lower":"1.1.0","upper":"1.1.0","items":[{{lowTwo}}]}""";
+        Assert.Equal(expected: Index(expectedPage), actual: filtered);
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_ReturnsAnEmptyIndex_WhenEveryVersionIsTooYoungAsync()
+    {
+        string index = Index(
+            InlinePageOf(
+                id: "low",
+                lower: "1.0.0",
+                upper: "1.1.0",
+                AgedLeaf(version: "1.0.0", age: JustTooYoung),
+                AgedLeaf(version: "1.1.0", age: TimeSpan.Zero)
+            )
+        );
+
+        string? filtered = await this.CreateFilter(new() { MinAge = MinAge })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: Index(), actual: filtered);
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_LogsEachVersionHeldBackByAgeAsync()
+    {
+        this._logger.IsEnabled(LogLevel.Information).Returns(true);
+        string index = Index(
+            InlinePageOf(
+                id: "low",
+                lower: "1.0.0",
+                upper: "1.1.0",
+                AgedLeaf(version: "1.0.0", age: MinAge),
+                AgedLeaf(version: "1.1.0", age: JustTooYoung)
+            )
+        );
+
+        await this.CreateFilter(new() { MinAge = MinAge })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        // Sort order: call order
+        string[] expected = ["1.1.0"];
+        Assert.Equal(expected: expected, actual: this.HeldBackVersionsLogged());
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_DoesNotReadTheClock_WhenMinAgeIsNotSetAsync()
+    {
+        this._logger.IsEnabled(LogLevel.Information).Returns(true);
+        string index = Index(
+            InlinePageOf(id: "low", lower: "1.0.0", upper: "1.0.0", AgedLeaf(version: "1.0.0", age: TimeSpan.Zero))
+        );
+
+        string? filtered = await this.CreateFilter(new() { MaxVersions = 5 })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: index, actual: filtered);
+        this._currentTimeSource.DidNotReceive().UtcNow();
+        Assert.Empty(this.HeldBackVersionsLogged());
+    }
+
+    [Fact]
+    public async Task FilterPageAsync_DropsTooYoungLeavesAsync()
+    {
+        string old = AgedLeaf(version: "1.0.0", age: MinAge);
+        string young = AgedLeaf(version: "1.1.0", age: JustTooYoung);
+        this.Upstream(uri: INDEX_URI, json: Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", old, young)));
+
+        string? filtered = await this.CreateFilter(new() { MinAge = MinAge })
+            .FilterPageAsync(
+                pageJson: FetchedPageOf(uri: LOW_PAGE_URI, lower: "1.0.0", upper: "1.1.0", old, young),
+                indexUri: new(INDEX_URI),
+                userAgent: null,
+                cancellationToken: this.CancellationToken()
+            );
+
+        Assert.Equal(expected: FetchedPageOf(uri: LOW_PAGE_URI, lower: "1.0.0", upper: "1.0.0", old), actual: filtered);
+    }
+
+    [Fact]
+    public async Task GetTooYoungVersionsAsync_ReturnsTooYoungVersions_WithoutBuildMetadataAsync()
+    {
+        this.Upstream(
+            uri: INDEX_URI,
+            json: Index(
+                InlinePageOf(
+                    id: "low",
+                    lower: "1.0.0",
+                    upper: "1.2.0-BETA",
+                    AgedLeaf(version: "1.0.0", age: MinAge),
+                    AgedLeaf(version: "1.1.0+build.5", age: JustTooYoung),
+                    AgedLeaf(version: "1.2.0-BETA", age: TimeSpan.Zero)
+                )
+            )
+        );
+
+        IReadOnlySet<string>? tooYoung = await this.CreateFilter(new() { MinAge = MinAge })
+            .GetTooYoungVersionsAsync(
+                indexUri: new(INDEX_URI),
+                userAgent: null,
+                cancellationToken: this.CancellationToken()
+            );
+
+        Assert.NotNull(tooYoung);
+
+        // Sort order: ordinal, ascending
+        string[] expected = ["1.1.0", "1.2.0-BETA"];
+        Assert.Equal(expected: expected, actual: tooYoung.Order(StringComparer.Ordinal));
+        Assert.Contains(expected: "1.2.0-beta", collection: tooYoung);
+    }
+
+    [Fact]
+    public async Task GetTooYoungVersionsAsync_ReturnsNothing_WithoutDownloading_WhenMinAgeIsNotSetAsync()
+    {
+        IReadOnlySet<string>? tooYoung = await this.CreateFilter(new() { MaxVersions = 1 })
+            .GetTooYoungVersionsAsync(
+                indexUri: new(INDEX_URI),
+                userAgent: null,
+                cancellationToken: this.CancellationToken()
+            );
+
+        Assert.NotNull(tooYoung);
+        Assert.Empty(tooYoung);
+        await this.DidNotDownloadAnythingAsync();
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("""{"count":1,"items":[1]}""")]
+    public async Task GetTooYoungVersionsAsync_ReturnsNull_WhenTheIndexCannotBeReadAsync(string index)
+    {
+        this.Upstream(uri: INDEX_URI, json: index);
+
+        IReadOnlySet<string>? tooYoung = await this.CreateFilter(new() { MinAge = MinAge })
+            .GetTooYoungVersionsAsync(
+                indexUri: new(INDEX_URI),
+                userAgent: null,
+                cancellationToken: this.CancellationToken()
+            );
+
+        Assert.Null(tooYoung);
+    }
+
     private RegistrationIndexFilter CreateFilter(FilteringConfig config)
     {
-        return new(filter: new(config), jsonDownloader: this._jsonDownloader, upstreamBaseUrl: UPSTREAM + "/");
+        return new(
+            filter: new(config),
+            jsonDownloader: this._jsonDownloader,
+            currentTimeSource: this._currentTimeSource,
+            upstreamBaseUrl: UPSTREAM + "/",
+            logger: this._logger
+        );
+    }
+
+    private IReadOnlyList<string> HeldBackVersionsLogged()
+    {
+        return this._heldBackVersions;
+    }
+
+    private void CaptureHeldBackVersions()
+    {
+        // The logging state is pooled and cleared once the call returns, so the version is read during the call
+        this._logger.When(logger =>
+                logger.Log(
+                    logLevel: Arg.Any<LogLevel>(),
+                    eventId: Arg.Any<EventId>(),
+                    state: Arg.Any<LoggerMessageState>(),
+                    exception: Arg.Any<Exception?>(),
+                    formatter: Arg.Any<Func<LoggerMessageState, Exception?, string>>()
+                )
+            )
+            .Do(call =>
+            {
+                if (
+                    call.ArgAt<EventId>(1) is not { Name: "VersionHeldBackByAge" }
+                    || call.Args()[2] is not IReadOnlyList<KeyValuePair<string, object?>> state
+                )
+                {
+                    return;
+                }
+
+                this._heldBackVersions.AddRange(
+                    state
+                        .Where(pair => StringComparer.Ordinal.Equals(x: pair.Key, y: "version"))
+                        .Select(pair => pair.Value)
+                        .OfType<string>()
+                );
+            });
     }
 
     private void UpstreamIndexWithTwoPages()
@@ -280,9 +573,14 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
 
     private static string InlinePage(string id, string lower, string upper, params string[] versions)
     {
-        string leaves = Leaves(versions);
+        return InlinePageOf(id: id, lower: lower, upper: upper, [.. versions.Select(Leaf)]);
+    }
 
-        return $$"""{"@id":"{{INDEX_URI}}#page/{{id}}","count":{{versions.Length}},"items":[{{leaves}}],"parent":"{{INDEX_URI}}","lower":"{{lower}}","upper":"{{upper}}"}""";
+    private static string InlinePageOf(string id, string lower, string upper, params string[] leaves)
+    {
+        string items = string.Join(separator: ',', value: leaves);
+
+        return $$"""{"@id":"{{INDEX_URI}}#page/{{id}}","count":{{leaves.Length}},"items":[{{items}}],"parent":"{{INDEX_URI}}","lower":"{{lower}}","upper":"{{upper}}"}""";
     }
 
     private static string RemotePage(string uri, string lower, string upper, int count)
@@ -292,9 +590,14 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
 
     private static string FetchedPage(string uri, string lower, string upper, params string[] versions)
     {
-        string leaves = Leaves(versions);
+        return FetchedPageOf(uri: uri, lower: lower, upper: upper, [.. versions.Select(Leaf)]);
+    }
 
-        return $$"""{"@id":"{{uri}}","count":{{versions.Length}},"items":[{{leaves}}],"lower":"{{lower}}","upper":"{{upper}}"}""";
+    private static string FetchedPageOf(string uri, string lower, string upper, params string[] leaves)
+    {
+        string items = string.Join(separator: ',', value: leaves);
+
+        return $$"""{"@id":"{{uri}}","count":{{leaves.Length}},"items":[{{items}}],"lower":"{{lower}}","upper":"{{upper}}"}""";
     }
 
     private static string Leaves(params string[] versions)
@@ -306,5 +609,23 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
     {
         // The unknown property checks that leaf content the proxy does not understand is passed through
         return $$"""{"@id":"{{REGISTRATION}}/{{version}}.json","catalogEntry":{"id":"Example","version":"{{version}}","unknownProperty":[1,2]},"packageContent":"{{UPSTREAM}}/v3-flatcontainer/example/{{version}}/example.{{version}}.nupkg"}""";
+    }
+
+    private static string AgedLeaf(string version, in TimeSpan age)
+    {
+        return LeafPublishedAt(version: version, published: Published(age));
+    }
+
+    private static string LeafPublishedAt(string version, string published)
+    {
+        return $$$"""{"@id":"{{{REGISTRATION}}}/{{{version}}}.json","catalogEntry":{"id":"Example","published":"{{{published}}}","version":"{{{version}}}"}}""";
+    }
+
+    private static string Published(in TimeSpan age)
+    {
+        return (Now - age).ToString(
+            format: "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'",
+            formatProvider: CultureInfo.InvariantCulture
+        );
     }
 }

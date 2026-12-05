@@ -56,6 +56,7 @@
     <ProjectReference Include="../Credfeto.Nuget.Proxy.Package.Storage.Interfaces/Credfeto.Nuget.Proxy.Package.Storage.Interfaces.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Credfeto.Date.Interfaces" Version="1.1.151.1695" IncludeAssets="compile;runtime" />
     <PackageReference Include="Credfeto.Enumeration.Source.Generation.Attributes" Version="1.2.142.1836" IncludeAssets="compile;runtime" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.6.0" IncludeAssets="compile;runtime;buildTransitive" />
   </ItemGroup>

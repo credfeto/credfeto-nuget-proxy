@@ -6,8 +6,10 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Extensions;
 using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
+using Credfeto.Nuget.Proxy.Logic.Filtering;
 using Credfeto.Nuget.Proxy.Models.Config;
 using Credfeto.Nuget.Proxy.Models.Models;
 using Microsoft.Extensions.Logging;
@@ -47,9 +49,16 @@ public sealed class ApiNugetOrgJsonIndexTransformer : JsonIndexTransformerBase, 
     public ApiNugetOrgJsonIndexTransformer(
         IOptions<ProxyServerConfig> config,
         IJsonDownloader jsonDownloader,
+        ICurrentTimeSource currentTimeSource,
         ILogger<ApiNugetOrgJsonIndexTransformer> logger
     )
-        : base(config: config, jsonDownloader: jsonDownloader, indexReplacement: true, logger: logger) { }
+        : base(
+            config: config,
+            jsonDownloader: jsonDownloader,
+            currentTimeSource: currentTimeSource,
+            indexReplacement: true,
+            logger: logger
+        ) { }
 
     protected override async ValueTask<(bool Match, JsonResult? Result)> DoIndexReplacementAsync(
         string path,
@@ -75,9 +84,10 @@ public sealed class ApiNugetOrgJsonIndexTransformer : JsonIndexTransformerBase, 
 
     private string ReplaceIndex(string json)
     {
-        NugetResources data =
-            JsonSerializer.Deserialize<NugetResources>(json: json, jsonTypeInfo: AppJsonContexts.Default.NugetResources)
-            ?? throw new JsonException("Invalid json");
+        NugetResources data = JsonSerializer.Deserialize<NugetResources>(
+            json: json,
+            jsonTypeInfo: AppJsonContexts.Default.NugetResources
+        ) ?? throw new JsonException("Invalid json");
 
         NugetResources resources = new(
             version: data.Version,
@@ -116,6 +126,16 @@ public sealed class ApiNugetOrgJsonIndexTransformer : JsonIndexTransformerBase, 
         return SearchAutocompletePaths.Paths.Contains(path)
             ? BuildUri(upstreamBase: CleanedAzureSearchUpstream, path: path, queryString: queryString)
             : base.GetRequestUri(path: path, queryString: queryString);
+    }
+
+    protected override string? GetRegistrationIndexPath(string flatContainerIndexPath)
+    {
+        string? packageId = VersionListingPaths.FlatContainerPackageId(flatContainerIndexPath);
+
+        // The SemVer 2.0.0 hive lists every version the flat container does, with each one's publish date
+        return packageId is null
+            ? null
+            : "/v3/registration5-gz-semver2/" + packageId.ToLowerInvariant() + "/index.json";
     }
 
     public bool IsNuget => true;

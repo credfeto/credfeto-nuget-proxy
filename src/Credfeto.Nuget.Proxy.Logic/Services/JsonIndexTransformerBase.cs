@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net;
@@ -6,6 +8,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Extensions;
 using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
 using Credfeto.Nuget.Proxy.Logic.Filtering;
@@ -31,6 +34,7 @@ public abstract class JsonIndexTransformerBase
     protected JsonIndexTransformerBase(
         IOptions<ProxyServerConfig> config,
         IJsonDownloader jsonDownloader,
+        ICurrentTimeSource currentTimeSource,
         bool indexReplacement,
         ILogger logger
     )
@@ -44,7 +48,9 @@ public abstract class JsonIndexTransformerBase
         this._registrationIndexFilter = new(
             filter: this._versionFilter,
             jsonDownloader: jsonDownloader,
-            upstreamBaseUrl: this._upstreamBaseUrl
+            currentTimeSource: currentTimeSource,
+            upstreamBaseUrl: this._upstreamBaseUrl,
+            logger: logger
         );
     }
 
@@ -195,8 +201,11 @@ public abstract class JsonIndexTransformerBase
     {
         return kind switch
         {
-            VersionListingKind.FLAT_CONTAINER_INDEX => ValueTask.FromResult(
-                FlatContainerIndexFilter.Filter(json: json, filter: this._versionFilter)
+            VersionListingKind.FLAT_CONTAINER_INDEX => this.FilterFlatContainerIndexAsync(
+                path: path,
+                json: json,
+                userAgent: userAgent,
+                cancellationToken: cancellationToken
             ),
             VersionListingKind.REGISTRATION_INDEX => this._registrationIndexFilter.FilterIndexAsync(
                 indexJson: json,
@@ -210,6 +219,51 @@ public abstract class JsonIndexTransformerBase
                 cancellationToken: cancellationToken
             ),
         };
+    }
+
+    private async ValueTask<string?> FilterFlatContainerIndexAsync(
+        string path,
+        string json,
+        ProductInfoHeaderValue? userAgent,
+        CancellationToken cancellationToken
+    )
+    {
+        IReadOnlySet<string>? tooYoung = await this.GetTooYoungFlatContainerVersionsAsync(
+            path: path,
+            userAgent: userAgent,
+            cancellationToken: cancellationToken
+        );
+
+        return tooYoung is null
+            ? null
+            : FlatContainerIndexFilter.Filter(json: json, filter: this._versionFilter, tooYoung: tooYoung);
+    }
+
+    private ValueTask<IReadOnlySet<string>?> GetTooYoungFlatContainerVersionsAsync(
+        string path,
+        ProductInfoHeaderValue? userAgent,
+        in CancellationToken cancellationToken
+    )
+    {
+        // Flat container listings carry no publish dates, so the ages come from the package's registration index
+        string? registrationIndexPath = this._versionFilter.HasMinAge ? this.GetRegistrationIndexPath(path) : null;
+
+        if (registrationIndexPath is null)
+        {
+            return ValueTask.FromResult<IReadOnlySet<string>?>(FrozenSet<string>.Empty);
+        }
+
+        return this._registrationIndexFilter.GetTooYoungVersionsAsync(
+            indexUri: this.GetRequestUri(path: registrationIndexPath, queryString: string.Empty),
+            userAgent: userAgent,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    protected virtual string? GetRegistrationIndexPath(string flatContainerIndexPath)
+    {
+        // Only upstreams with a known registration layout can supply publish dates for a flat container listing
+        return null;
     }
 
     private ValueTask<string?> FilterRegistrationPageAsync(

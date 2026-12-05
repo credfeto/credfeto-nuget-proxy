@@ -1,7 +1,9 @@
 using System;
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
 using Credfeto.Nuget.Proxy.Logic.Services;
 using Credfeto.Nuget.Proxy.Models.Config;
@@ -56,12 +58,27 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
         + LEAF_TWO
         + "],\"lower\":\"1.0.0\",\"upper\":\"2.0.0\"}";
 
+    private static readonly DateTimeOffset Now = new(
+        year: 2026,
+        month: 6,
+        day: 1,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        offset: TimeSpan.Zero
+    );
+
+    private static readonly TimeSpan MinAge = TimeSpan.FromDays(7);
+
+    private readonly ICurrentTimeSource _currentTimeSource;
     private readonly IJsonDownloader _jsonDownloader;
 
     public VersionFilteringTransformerTests(ITestOutputHelper output)
         : base(output)
     {
         this._jsonDownloader = GetSubstitute<IJsonDownloader>();
+        this._currentTimeSource = GetSubstitute<ICurrentTimeSource>();
+        this._currentTimeSource.UtcNow().Returns(Now);
     }
 
     [Theory]
@@ -240,6 +257,178 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
         Assert.Equal(expected: UPSTREAM_ETAG, actual: result.Value.ETag);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetFromUpstreamAsync_DoesNotLookUpAges_WhenMinAgeIsNotSetAsync(bool nuget)
+    {
+        this.Upstream(path: FLAT_PATH, json: FLAT_JSON);
+
+        JsonResult? result = await this.GetAsync(
+            filtering: new() { IncludePreRelease = false },
+            nuget: nuget,
+            path: FLAT_PATH
+        );
+
+        Assert.NotNull(result);
+        await this
+            ._jsonDownloader.Received(1)
+            .ReadUpstreamAsync(
+                requestUri: Arg.Any<Uri>(),
+                userAgent: Arg.Any<ProductInfoHeaderValue?>(),
+                useCache: Arg.Any<bool>(),
+                cancellationToken: Arg.Any<CancellationToken>()
+            );
+        this._currentTimeSource.DidNotReceive().UtcNow();
+    }
+
+    [Fact]
+    public async Task GetFromUpstreamAsync_DropsTooYoungVersions_FromNugetOrgFlatContainerIndexAsync()
+    {
+        this.Upstream(path: FLAT_PATH, json: FLAT_JSON);
+        this.Upstream(
+            path: INDEX_PATH,
+            json: AgedIndex(
+                AgedLeaf(version: "1.0.0", age: MinAge),
+                AgedLeaf(version: "2.0.0", age: MinAge - TimeSpan.FromTicks(1))
+            )
+        );
+
+        JsonResult? result = await this.GetAsync(filtering: new() { MinAge = MinAge }, nuget: true, path: FLAT_PATH);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            expected: """{"versions":["1.0.0","2.0.0-beta"],"source":"https://nuget.example.org/x"}""",
+            actual: result.Value.Json
+        );
+    }
+
+    [Fact]
+    public async Task GetFromUpstreamAsync_CombinesMinAge_WithTheOtherSettingsAsync()
+    {
+        this.Upstream(path: FLAT_PATH, json: """{"versions":["1.0.0","1.1.0","2.0.0-beta","2.0.0"]}""");
+        this.Upstream(
+            path: INDEX_PATH,
+            json: AgedIndex(
+                AgedLeaf(version: "1.0.0", age: MinAge * 3),
+                AgedLeaf(version: "1.1.0", age: MinAge * 2),
+                AgedLeaf(version: "2.0.0-beta", age: MinAge * 2),
+                AgedLeaf(version: "2.0.0", age: TimeSpan.FromHours(1))
+            )
+        );
+
+        JsonResult? result = await this.GetAsync(
+            filtering: new()
+            {
+                IncludePreRelease = false,
+                MaxVersions = 1,
+                MinAge = MinAge,
+            },
+            nuget: true,
+            path: FLAT_PATH
+        );
+
+        Assert.NotNull(result);
+        Assert.Equal(expected: """{"versions":["1.1.0"]}""", actual: result.Value.Json);
+    }
+
+    [Fact]
+    public async Task GetFromUpstreamAsync_LeavesStandardFlatContainerIndexUnaged_WhenMinAgeIsSetAsync()
+    {
+        this.Upstream(path: FLAT_PATH, json: FLAT_JSON);
+
+        JsonResult? result = await this.GetAsync(filtering: new() { MinAge = MinAge }, nuget: false, path: FLAT_PATH);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            expected: """{"versions":["1.0.0","2.0.0-beta","2.0.0"],"source":"https://nuget.example.org/x"}""",
+            actual: result.Value.Json
+        );
+        await this
+            ._jsonDownloader.Received(1)
+            .ReadUpstreamAsync(
+                requestUri: Arg.Any<Uri>(),
+                userAgent: Arg.Any<ProductInfoHeaderValue?>(),
+                useCache: Arg.Any<bool>(),
+                cancellationToken: Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task GetFromUpstreamAsync_ReturnsAnEmptyFlatContainerIndex_WhenEveryVersionIsTooYoungAsync()
+    {
+        this.Upstream(path: FLAT_PATH, json: FLAT_JSON);
+        this.Upstream(
+            path: INDEX_PATH,
+            json: AgedIndex(
+                AgedLeaf(version: "1.0.0", age: TimeSpan.FromDays(1)),
+                AgedLeaf(version: "2.0.0-beta", age: TimeSpan.FromDays(1)),
+                AgedLeaf(version: "2.0.0", age: TimeSpan.Zero)
+            )
+        );
+
+        JsonResult? result = await this.GetAsync(filtering: new() { MinAge = MinAge }, nuget: true, path: FLAT_PATH);
+
+        Assert.NotNull(result);
+        Assert.Equal(expected: """{"versions":[],"source":"https://nuget.example.org/x"}""", actual: result.Value.Json);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetFromUpstreamAsync_ReturnsAnEmptyRegistrationIndex_WhenEveryVersionIsTooYoungAsync(bool nuget)
+    {
+        this.Upstream(
+            path: INDEX_PATH,
+            json: AgedIndex(
+                AgedLeaf(version: "1.0.0", age: TimeSpan.FromDays(1)),
+                AgedLeaf(version: "2.0.0", age: TimeSpan.Zero)
+            )
+        );
+
+        JsonResult? result = await this.GetAsync(filtering: new() { MinAge = MinAge }, nuget: nuget, path: INDEX_PATH);
+
+        Assert.NotNull(result);
+        Assert.Equal(expected: """{"count":0,"items":[]}""", actual: result.Value.Json);
+    }
+
+    [Fact]
+    public async Task GetFromUpstreamAsync_ReturnsUnfilteredFlatContainerIndex_WhenTheAgesCannotBeReadAsync()
+    {
+        this.Upstream(path: FLAT_PATH, json: FLAT_JSON);
+        this.Upstream(path: INDEX_PATH, json: "not json");
+
+        JsonResult? result = await this.GetAsync(
+            filtering: new() { IncludePreRelease = false, MinAge = MinAge },
+            nuget: true,
+            path: FLAT_PATH
+        );
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            expected: FLAT_JSON.Replace(oldValue: UPSTREAM, newValue: PUBLIC, comparisonType: StringComparison.Ordinal),
+            actual: result.Value.Json
+        );
+        Assert.Equal(expected: UPSTREAM_ETAG, actual: result.Value.ETag);
+    }
+
+    private static string AgedIndex(params string[] leaves)
+    {
+        string items = string.Join(separator: ',', value: leaves);
+
+        return $$"""{"count":1,"items":[{"@id":"{{UPSTREAM}}{{INDEX_PATH}}#page/all","count":{{leaves.Length}},"items":[{{items}}],"lower":"1.0.0","upper":"2.0.0"}]}""";
+    }
+
+    private static string AgedLeaf(string version, in TimeSpan age)
+    {
+        string published = (Now - age).ToString(
+            format: "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'",
+            formatProvider: CultureInfo.InvariantCulture
+        );
+
+        return $$$"""{"@id":"{{{UPSTREAM}}}{{{REGISTRATION_PATH}}}/{{{version}}}.json","catalogEntry":{"id":"Example","published":"{{{published}}}","version":"{{{version}}}"}}""";
+    }
+
     private void Upstream(string path, string json)
     {
         this._jsonDownloader.ReadUpstreamAsync(
@@ -268,11 +457,13 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
             ? new ApiNugetOrgJsonIndexTransformer(
                 config,
                 this._jsonDownloader,
+                this._currentTimeSource,
                 this.GetTypedLogger<ApiNugetOrgJsonIndexTransformer>()
             )
             : new StandardJsonIndexTransformer(
                 config,
                 this._jsonDownloader,
+                this._currentTimeSource,
                 this.GetTypedLogger<StandardJsonIndexTransformer>()
             );
 

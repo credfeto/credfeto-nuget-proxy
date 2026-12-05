@@ -1,4 +1,5 @@
-﻿using System.Net.Http;
+using System.Net.Http;
+using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
 using Credfeto.Nuget.Proxy.Models.Config;
 using Credfeto.Nuget.Proxy.Package.Storage.Interfaces;
@@ -23,6 +24,7 @@ public sealed class LogicSetupTests : DependencyInjectionTestsBase
             .AddMockedService<IOptions<ProxyServerConfig>>(static o =>
                 o.Value.Returns(new ProxyServerConfig { UpstreamUrls = ["https://api.nuget.org"] })
             )
+            .AddMockedService<ICurrentTimeSource>()
             .AddMockedService<IJsonStorage>()
             .AddMockedService<IPackageStorage>();
     }

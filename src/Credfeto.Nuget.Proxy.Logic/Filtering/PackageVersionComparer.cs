@@ -35,6 +35,13 @@ public sealed class PackageVersionComparer : IComparer<string>
         return StripMetadata(version).Contains('-', StringComparison.Ordinal);
     }
 
+    public static string StripMetadata(string version)
+    {
+        int plus = version.IndexOf('+', StringComparison.Ordinal);
+
+        return plus < 0 ? version : version[..plus];
+    }
+
     private static int CompareUnparsed(string? x, bool xParsed, string? y, bool yParsed)
     {
         if (xParsed)
@@ -155,13 +162,6 @@ public sealed class PackageVersionComparer : IComparer<string>
         preRelease = preReleaseParts;
 
         return true;
-    }
-
-    private static string StripMetadata(string version)
-    {
-        int plus = version.IndexOf('+', StringComparison.Ordinal);
-
-        return plus < 0 ? version : version[..plus];
     }
 
     private static bool IsNumeric(string value)

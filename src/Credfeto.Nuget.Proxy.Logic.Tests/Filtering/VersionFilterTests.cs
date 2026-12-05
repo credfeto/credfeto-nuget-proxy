@@ -88,6 +88,60 @@ public sealed class VersionFilterTests : LoggingTestBase
         Assert.Equal(expected: expected, actual: filter.IsCandidate(version));
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(-1, false)]
+    [InlineData(1, true)]
+    public static void HasMinAge_DependsOnMinAge(long minAgeTicks, bool expected)
+    {
+        VersionFilter filter = new(new() { MinAge = TimeSpan.FromTicks(minAgeTicks) });
+
+        Assert.Equal(expected: expected, actual: filter.HasMinAge);
+    }
+
+    [Fact]
+    public void GetPublishedCutoff_IsNull_WhenMinAgeIsNotSet()
+    {
+        VersionFilter filter = new(new FilteringConfig());
+
+        Assert.Null(filter.GetPublishedCutoff(DateTimeOffset.UnixEpoch));
+    }
+
+    [Fact]
+    public void GetPublishedCutoff_IsMinAgeBeforeNow()
+    {
+        VersionFilter filter = new(new() { MinAge = TimeSpan.FromDays(7) });
+
+        DateTimeOffset? cutoff = filter.GetPublishedCutoff(DateTimeOffset.UnixEpoch);
+
+        Assert.Equal(expected: DateTimeOffset.UnixEpoch - TimeSpan.FromDays(7), actual: cutoff);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public static void GetPublishedCutoff_IsTheEarliestTime_WhenMinAgeReachesBeforeIt(long extraTicks)
+    {
+        DateTimeOffset now = DateTimeOffset.MinValue + TimeSpan.FromDays(1);
+        VersionFilter filter = new(new() { MinAge = TimeSpan.FromDays(1) + TimeSpan.FromTicks(extraTicks - 1) });
+
+        Assert.Equal(expected: DateTimeOffset.MinValue, actual: filter.GetPublishedCutoff(now));
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public static void IsTooYoung_IsTrue_OnlyWhenPublishedAfterTheCutoff(long offsetTicks, bool expected)
+    {
+        DateTimeOffset cutoff = DateTimeOffset.UnixEpoch;
+
+        Assert.Equal(
+            expected: expected,
+            actual: VersionFilter.IsTooYoung(published: cutoff + TimeSpan.FromTicks(offsetTicks), cutoff: cutoff)
+        );
+    }
+
     private static void AssertAllowed(VersionFilter filter, IEnumerable<string> expected)
     {
         IReadOnlySet<string> allowed = filter.SelectAllowed(Versions);

@@ -18,18 +18,39 @@ response is passed through exactly as upstream sent it.
   "Proxy": {
     "Filtering": {
       "IncludePreRelease": true,
-      "MaxVersions": 0
+      "MaxVersions": 0,
+      "MinAge": "00:00:00"
     }
   }
 }
 ```
 
-| Setting             | Default | Meaning                                                                                                                  |
-|---------------------|---------|--------------------------------------------------------------------------------------------------------------------------|
-| `IncludePreRelease` | `true`  | When `false`, pre-release versions (such as `2.0.0-beta.1`) are removed from the listings.                               |
-| `MaxVersions`       | `0`     | When greater than `0`, only the highest N versions (after any pre-release filtering) are kept. `0` keeps every version.  |
+| Setting             | Default    | Meaning                                                                                                                                      |
+|---------------------|------------|----------------------------------------------------------------------------------------------------------------------------------------------|
+| `IncludePreRelease` | `true`     | When `false`, pre-release versions (such as `2.0.0-beta.1`) are removed from the listings.                                                   |
+| `MaxVersions`       | `0`        | When greater than `0`, only the highest N versions (after the pre-release and age filtering) are kept. `0` keeps every version.              |
+| `MinAge`            | `00:00:00` | When greater than zero, versions published more recently than this are held back until they are old enough. `00:00:00` keeps every version.  |
 
-A negative `MaxVersions` stops the server from starting.
+`MinAge` is a .NET `TimeSpan`, written as `days.hours:minutes:seconds`. For example, `"7.00:00:00"` holds back any
+version published in the last 7 days, giving the community time to spot a compromised or broken release before your
+builds pick it up:
+
+```json
+{
+  "Proxy": {
+    "Filtering": {
+      "MinAge": "7.00:00:00"
+    }
+  }
+}
+```
+
+A negative `MaxVersions` or `MinAge` stops the server from starting.
+
+A version's age is measured from the `published` date upstream gives it in the registration listing, against the
+proxy's clock when the listing is served. A version exactly `MinAge` old is served. A version with no readable
+`published` date is kept. Held-back versions are logged, and appear in the listings once they are old enough, with no
+restart needed.
 
 Filtering applies to:
 
@@ -38,6 +59,11 @@ Filtering applies to:
   inline, so a client reads the whole filtered listing in one request, and pages left with no versions are removed.
 * Registration pages (`.../registration*/{id}/page/{lower}/{upper}.json`), for clients that ask for a page directly.
 
+The flat container index carries no publish dates, so `MinAge` applies to it only when the upstream is nuget.org: the
+proxy reads the package's ages from its nuget.org registration index (`/v3/registration5-gz-semver2/{id}/index.json`).
+For any other upstream the flat container index is filtered by `IncludePreRelease` and `MaxVersions` only. If the ages
+cannot be read, the flat container index is returned unfiltered and a warning is logged.
+
 Filtered listings are cached by clients for `JsonMaxAgeSeconds`, the same as other metadata. Package downloads
 (`.nupkg`), registration leaves and search results are not filtered, so a filtered-out version can still be
 downloaded when it is asked for by its exact URL. If upstream returns a listing the proxy cannot read, the listing is
@@ -45,14 +71,17 @@ returned unfiltered and a warning is logged.
 
 #### Restore consequences
 
-A filtered-out version no longer exists as far as NuGet restore is concerned:
+A filtered-out version, including one held back by `MinAge`, no longer exists as far as NuGet restore is concerned:
 
 * A minimum version reference (`Version="1.2.3"`) to a hidden version resolves to the next higher visible version and
   reports `NU1603`, which fails the restore in projects that treat warnings as errors. If no higher visible version
   exists, the restore fails with `NU1102`.
 * An exact version reference (`Version="[1.2.3]"`) to a hidden version fails with `NU1102`.
 
-Raise `MaxVersions` or set `IncludePreRelease` to `true` if a project needs a version that the filter hides.
+A project that references a version newer than `MinAge` fails to restore until that version is old enough.
+
+Raise `MaxVersions`, lower `MinAge` or set `IncludePreRelease` to `true` if a project needs a version that the filter
+hides.
 
 ## Build Status
 
