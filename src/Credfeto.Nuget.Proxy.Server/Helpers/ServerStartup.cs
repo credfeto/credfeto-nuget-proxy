@@ -160,7 +160,7 @@ internal static class ServerStartup
                 )
             )
             .UseSetting(key: WebHostDefaults.SuppressStatusMessagesKey, value: "True")
-            .ConfigureLogging((_, logger) => ConfigureLogging(logger));
+            .ConfigureLogging((context, logger) => ConfigureLogging(logger: logger, settings: context.Configuration));
 
         return builder;
     }
@@ -175,14 +175,16 @@ internal static class ServerStartup
         checkId: "CSE007:DisposeObjectsBeforeLosingScope",
         Justification = "Lives for program lifetime"
     )]
-    private static void ConfigureLogging(ILoggingBuilder logger)
+    private static void ConfigureLogging(ILoggingBuilder logger, IConfiguration settings)
     {
-        logger.ClearProviders().AddSerilog(CreateLogger(), dispose: true);
+        // Every level reaches Serilog, which applies the Logging:LogLevel levels itself (see LoggingConfig).
+        logger.ClearProviders().SetMinimumLevel(LogLevel.Trace).AddSerilog(CreateLogger(settings), dispose: true);
     }
 
-    private static Logger CreateLogger()
+    private static Logger CreateLogger(IConfiguration settings)
     {
         return new LoggerConfiguration()
+            .ApplyLogLevels(settings)
             .Enrich.FromLogContext()
             .Enrich.WithMachineName()
             .Enrich.WithProcessId()
