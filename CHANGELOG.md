@@ -19,7 +19,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Return 304 Not Modified from JsonMiddleware when If-None-Match matches the response ETag (#101)
 - Added a --self-test switch to the server, run in the Docker final stage to fail broken builds (#136)
 - Filtering section (IncludePreRelease, MaxVersions) for registration and flat indexes - #143
-- Filtering:MinAge setting hides package versions younger than a minimum age from listings
+- Optional Filtering:MinAge hides newer package versions from registration and flat indexes (#144)
 ### Fixed
 - Use EphemeralKeySet when loading HTTPS certificate to fix Docker container startup failure
 - Re-enabled Native AOT and trimming, using SuppressTrimAnalysisWarnings for third-party IL2104
