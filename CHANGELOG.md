@@ -17,10 +17,11 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Tests to achieve 100% line coverage across all testable projects
 - Enable Native AOT compilation for published service
 - Return 304 Not Modified from JsonMiddleware when If-None-Match matches the response ETag (#101)
-- Added a --self-test switch to the server, run in the Docker final stage to fail broken builds (#136)
+- Added a --self-test switch, run in the Docker final stage to fail broken builds (#136)
 - Filtering section (IncludePreRelease, MaxVersions) for registration and flat indexes - #143
 - Optional Filtering:MinAge hides newer package versions from registration and flat indexes (#144)
 ### Fixed
+- Logging:LogLevel category overrides now apply, so ASP.NET Core request lines stay quiet (#148)
 - Use EphemeralKeySet when loading HTTPS certificate to fix Docker container startup failure
 - Re-enabled Native AOT and trimming, using SuppressTrimAnalysisWarnings for third-party IL2104
 - Cache file writes are now atomic (write-to-temp-then-rename) to prevent corrupt cache entries
@@ -31,7 +32,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Normalise weak upstream ETags via a shared ETagExtensions helper to prevent 500s (#97)
 - Proxy configuration is validated at startup so misconfiguration fails fast instead of 500s (#105)
 - Corrected misspelled vulnerability path prefix so extended JSON cache max-age is applied (#103)
-- Build check errors by removing the pre-release ILCompiler pin and obsolete binder generator property
+- Build check errors: removed the pre-release ILCompiler pin and the obsolete binder generator
 - Benchmark test now runs in-process so the net11.0 toolchain no longer fails the pre-commit build
 - Duplicate logging EventId for CachedPackage - #139
 ### Changed
