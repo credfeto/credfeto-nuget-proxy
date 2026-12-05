@@ -15,16 +15,16 @@ public static class FlatContainerIndexFilter
             return null;
         }
 
-        List<string?> versions = [.. versionNodes.Select(VersionListingJson.GetString)];
+        List<string> versions = [.. versionNodes.Select(VersionListingJson.GetString).OfType<string>()];
 
-        if (versions.Exists(version => version is null))
+        if (versions.Count != versionNodes.Count)
         {
             return null;
         }
 
-        IReadOnlySet<string> allowed = filter.SelectAllowed(versions.OfType<string>());
+        IReadOnlySet<string> allowed = filter.SelectAllowed(versions);
 
-        root["versions"] = new JsonArray([.. versions.OfType<string>().Where(allowed.Contains).Select(ToNode)]);
+        root["versions"] = new JsonArray([.. versions.Where(allowed.Contains).Select(ToNode)]);
 
         return root.ToJsonString();
     }
