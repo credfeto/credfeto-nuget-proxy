@@ -15,6 +15,7 @@ public sealed class ProxyServerConfig
         this.Metadata = "/data/.json";
         this.Packages = "/data/packages";
         this.JsonMaxAgeSeconds = 60;
+        this.Filtering = new();
     }
 
     public List<string> UpstreamUrls { get; set; }
@@ -31,6 +32,8 @@ public sealed class ProxyServerConfig
     public string Packages { get; set; }
 
     public int JsonMaxAgeSeconds { get; set; }
+
+    public FilteringConfig Filtering { get; set; }
 
     public bool IsNugetPublicServer => this.UpstreamUrls.Exists(IsNuget);
 

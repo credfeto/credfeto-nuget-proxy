@@ -125,6 +125,10 @@ internal static class ServerStartup
                 validation: ProxyServerConfigValidation.PublicUrlIsAbsolute,
                 failureMessage: "Proxy:PublicUrl must be an absolute http(s) URI"
             )
+            .Validate(
+                validation: ProxyServerConfigValidation.MaxVersionsIsNotNegative,
+                failureMessage: "Proxy:Filtering:MaxVersions must not be negative"
+            )
             .ValidateOnStart();
 
         builder

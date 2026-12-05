@@ -144,6 +144,17 @@ public sealed class ProxyServerConfigValidationTests : LoggingTestBase
         );
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(5, true)]
+    [InlineData(-1, false)]
+    public static void MaxVersionsIsNotNegative_DependsOnMaxVersions(int maxVersions, bool expected)
+    {
+        ProxyServerConfig config = new() { Filtering = new() { MaxVersions = maxVersions } };
+
+        Assert.Equal(expected: expected, actual: ProxyServerConfigValidation.MaxVersionsIsNotNegative(config));
+    }
+
     [Fact]
     public void IsPlaceholderPublicUrl_IsTrue_ForDefaultConfig()
     {
