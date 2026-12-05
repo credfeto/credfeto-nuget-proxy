@@ -21,6 +21,11 @@ public static class ProxyServerConfigValidation
         return IsAbsoluteUri(config.PublicUrl);
     }
 
+    public static bool MaxVersionsIsNotNegative(ProxyServerConfig config)
+    {
+        return config.Filtering.MaxVersions >= 0;
+    }
+
     public static bool IsPlaceholderPublicUrl(ProxyServerConfig config)
     {
         return StringComparer.Ordinal.Equals(x: config.PublicUrl, y: PlaceholderPublicUrl);

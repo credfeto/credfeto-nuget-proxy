@@ -1,5 +1,6 @@
 using System;
 using System.Net;
+using Credfeto.Nuget.Proxy.Logic.Filtering;
 using Microsoft.Extensions.Logging;
 
 namespace Credfeto.Nuget.Proxy.Logic.Services.LoggingExtensions;
@@ -21,4 +22,24 @@ internal static partial class JsonIndexTransformerBaseLoggingExtensions
 
     [LoggerMessage(LogLevel.Warning, EventId = 5, Message = "Replacement urls: {urls}")]
     public static partial void ReplacementUrls(this ILogger logger, string urls);
+
+    [LoggerMessage(
+        LogLevel.Information,
+        EventId = 6,
+        Message = "Filtered {kind} versions from {upstream}: Length {originalLength} => {filteredLength}"
+    )]
+    public static partial void FilteredVersionListing(
+        this ILogger logger,
+        Uri upstream,
+        VersionListingKind kind,
+        int originalLength,
+        int filteredLength
+    );
+
+    [LoggerMessage(
+        LogLevel.Warning,
+        EventId = 7,
+        Message = "Could not filter {kind} versions from {upstream}: returning them unfiltered"
+    )]
+    public static partial void VersionListingNotFiltered(this ILogger logger, Uri upstream, VersionListingKind kind);
 }

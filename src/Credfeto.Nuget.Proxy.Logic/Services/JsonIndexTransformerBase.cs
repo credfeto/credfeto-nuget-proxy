@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Nuget.Proxy.Extensions;
 using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
+using Credfeto.Nuget.Proxy.Logic.Filtering;
 using Credfeto.Nuget.Proxy.Logic.Services.LoggingExtensions;
 using Credfeto.Nuget.Proxy.Models.Config;
 using Microsoft.Extensions.Logging;
@@ -24,6 +25,8 @@ public abstract class JsonIndexTransformerBase
     private readonly bool _indexReplacement;
     private readonly ILogger _logger;
     private readonly string _upstreamBaseUrl;
+    private readonly VersionFilter _versionFilter;
+    private readonly RegistrationIndexFilter _registrationIndexFilter;
 
     protected JsonIndexTransformerBase(
         IOptions<ProxyServerConfig> config,
@@ -37,6 +40,12 @@ public abstract class JsonIndexTransformerBase
         this._indexReplacement = indexReplacement;
         this._logger = logger;
         this._upstreamBaseUrl = CleanUpstreamUrl(this.Config.UpstreamUrls[0]);
+        this._versionFilter = new(this.Config.Filtering);
+        this._registrationIndexFilter = new(
+            filter: this._versionFilter,
+            jsonDownloader: jsonDownloader,
+            upstreamBaseUrl: this._upstreamBaseUrl
+        );
     }
 
     protected ProxyServerConfig Config { get; }
@@ -60,6 +69,18 @@ public abstract class JsonIndexTransformerBase
             {
                 return result;
             }
+        }
+
+        VersionListingKind kind = this.GetVersionListingKind(path: path, queryString: queryString);
+
+        if (kind != VersionListingKind.NONE)
+        {
+            return await this.GetFilteredVersionListingAsync(
+                path: path,
+                kind: kind,
+                userAgent: userAgent,
+                cancellationToken: cancellationToken
+            );
         }
 
         return await this.GetJsonFromUpstreamWithReplacementsAsync(
@@ -109,6 +130,104 @@ public abstract class JsonIndexTransformerBase
         this._logger.UpstreamJsonOk(upstream: requestUri, statusCode: HttpStatusCode.OK, length: json.Length);
 
         return new(Json: json, this.GetJsonCacheMaxAge(path), ETag: response.ETag);
+    }
+
+    private VersionListingKind GetVersionListingKind(string path, string queryString)
+    {
+        // With the default settings nothing is filtered, so responses stay exactly as upstream sent them
+        return this._versionFilter.IsEnabled && string.IsNullOrEmpty(queryString)
+            ? VersionListingPaths.Classify(path)
+            : VersionListingKind.NONE;
+    }
+
+    private async ValueTask<JsonResult?> GetFilteredVersionListingAsync(
+        string path,
+        VersionListingKind kind,
+        ProductInfoHeaderValue? userAgent,
+        CancellationToken cancellationToken
+    )
+    {
+        Uri requestUri = this.GetRequestUri(path: path, queryString: string.Empty);
+
+        JsonResponse response = await this._jsonDownloader.ReadUpstreamAsync(
+            requestUri: requestUri,
+            userAgent: userAgent,
+            useCache: true,
+            cancellationToken: cancellationToken
+        );
+
+        // Filtering runs on the upstream JSON so page links still point upstream and can be fetched
+        string? filtered = await this.FilterVersionListingAsync(
+            path: path,
+            kind: kind,
+            json: response.Json,
+            userAgent: userAgent,
+            cancellationToken: cancellationToken
+        );
+
+        if (filtered is null)
+        {
+            this._logger.VersionListingNotFiltered(upstream: requestUri, kind: kind);
+            string unfiltered = this.ReplaceUrls(response.Json);
+
+            return new(Json: unfiltered, this.GetJsonCacheMaxAge(path), ETag: response.ETag);
+        }
+
+        string json = this.ReplaceUrls(filtered);
+
+        this._logger.FilteredVersionListing(
+            upstream: requestUri,
+            kind: kind,
+            originalLength: response.Json.Length,
+            filteredLength: json.Length
+        );
+
+        return new(Json: json, this.GetJsonCacheMaxAge(path), ETag: JsonHash.Compute(json));
+    }
+
+    private ValueTask<string?> FilterVersionListingAsync(
+        string path,
+        VersionListingKind kind,
+        string json,
+        ProductInfoHeaderValue? userAgent,
+        in CancellationToken cancellationToken
+    )
+    {
+        return kind switch
+        {
+            VersionListingKind.FLAT_CONTAINER_INDEX => ValueTask.FromResult(
+                FlatContainerIndexFilter.Filter(json: json, filter: this._versionFilter)
+            ),
+            VersionListingKind.REGISTRATION_INDEX => this._registrationIndexFilter.FilterIndexAsync(
+                indexJson: json,
+                userAgent: userAgent,
+                cancellationToken: cancellationToken
+            ),
+            _ => this.FilterRegistrationPageAsync(
+                path: path,
+                json: json,
+                userAgent: userAgent,
+                cancellationToken: cancellationToken
+            ),
+        };
+    }
+
+    private ValueTask<string?> FilterRegistrationPageAsync(
+        string path,
+        string json,
+        ProductInfoHeaderValue? userAgent,
+        in CancellationToken cancellationToken
+    )
+    {
+        return this._registrationIndexFilter.FilterPageAsync(
+            pageJson: json,
+            indexUri: this.GetRequestUri(
+                path: VersionListingPaths.RegistrationIndexPathForPage(path),
+                queryString: string.Empty
+            ),
+            userAgent: userAgent,
+            cancellationToken: cancellationToken
+        );
     }
 
     protected virtual Uri GetRequestUri(string path, string queryString)
