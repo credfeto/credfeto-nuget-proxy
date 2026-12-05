@@ -128,12 +128,13 @@ public sealed class RegistrationIndexFilter
         CancellationToken cancellationToken
     )
     {
-        if (!pages.All(page => page is JsonObject))
+        List<JsonObject> pageObjects = [.. pages.OfType<JsonObject>()];
+
+        if (pageObjects.Count != pages.Count)
         {
             return null;
         }
 
-        List<JsonObject> pageObjects = [.. pages.OfType<JsonObject>()];
         List<LoadedRegistrationPage> loaded = [];
         int candidates = 0;
 
