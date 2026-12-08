@@ -38,31 +38,48 @@ public static partial class VersionListingPaths
             return null;
         }
 
-        string packageId = match.Groups["package"].Value;
+        string packageId = match.Groups["id"].Value;
 
         // Only a well-formed package id is used to build another upstream path, so ".." and escapes cannot steer it
         return PackageId().IsMatch(packageId) ? packageId : null;
+    }
+
+    public static string? ListingPackageId(string path)
+    {
+        Match match = FlatContainerIndex().Match(path);
+
+        if (!match.Success)
+        {
+            match = RegistrationIndex().Match(path);
+        }
+
+        if (!match.Success)
+        {
+            match = RegistrationPage().Match(path);
+        }
+
+        return match.Success ? match.Groups["id"].Value : null;
     }
 
     [GeneratedRegex(pattern: @"^\w+(?:[.-]\w+)*$", options: OPTIONS, matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS)]
     private static partial Regex PackageId();
 
     [GeneratedRegex(
-        pattern: @"^/(?:[^/]+/)*[^/]*flatcontainer/(?<package>[^/]+)/index\.json$",
+        pattern: @"^/(?:[^/]+/)*[^/]*flatcontainer/(?<id>[^/]+)/index\.json$",
         options: OPTIONS,
         matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
     )]
     private static partial Regex FlatContainerIndex();
 
     [GeneratedRegex(
-        pattern: @"^/(?:[^/]+/)*registration[^/]*/[^/]+/index\.json$",
+        pattern: @"^/(?:[^/]+/)*registration[^/]*/(?<id>[^/]+)/index\.json$",
         options: OPTIONS,
         matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
     )]
     private static partial Regex RegistrationIndex();
 
     [GeneratedRegex(
-        pattern: @"^(?<package>/(?:[^/]+/)*registration[^/]*/[^/]+)/page/[^/]+/[^/]+\.json$",
+        pattern: @"^(?<package>/(?:[^/]+/)*registration[^/]*/(?<id>[^/]+))/page/[^/]+/[^/]+\.json$",
         options: OPTIONS,
         matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
     )]

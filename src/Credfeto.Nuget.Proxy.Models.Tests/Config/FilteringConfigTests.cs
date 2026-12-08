@@ -18,7 +18,16 @@ public sealed class FilteringConfigTests : LoggingTestBase
         Assert.True(config.IncludePreRelease, userMessage: "Expected pre-release versions to be included by default");
         Assert.Equal(expected: 0, actual: config.MaxVersions);
         Assert.Equal(expected: TimeSpan.Zero, actual: config.MinAge);
+        Assert.Empty(config.MinAgeExempt);
         Assert.False(config.IsEnabled, userMessage: "Expected filtering to be disabled by default");
+    }
+
+    [Fact]
+    public void IsEnabled_IgnoresMinAgeExempt()
+    {
+        FilteringConfig config = new() { MinAgeExempt = ["Credfeto.*"] };
+
+        Assert.False(config.IsEnabled, userMessage: "Expected exemptions alone not to enable filtering");
     }
 
     [Theory]

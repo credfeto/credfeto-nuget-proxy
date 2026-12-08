@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net;
@@ -28,8 +29,8 @@ public abstract class JsonIndexTransformerBase
     private readonly bool _indexReplacement;
     private readonly ILogger _logger;
     private readonly string _upstreamBaseUrl;
-    private readonly VersionFilter _versionFilter;
-    private readonly RegistrationIndexFilter _registrationIndexFilter;
+    private readonly ListingFilters _filters;
+    private readonly ListingFilters _minAgeExemptFilters;
 
     protected JsonIndexTransformerBase(
         IOptions<ProxyServerConfig> config,
@@ -44,13 +45,35 @@ public abstract class JsonIndexTransformerBase
         this._indexReplacement = indexReplacement;
         this._logger = logger;
         this._upstreamBaseUrl = CleanUpstreamUrl(this.Config.UpstreamUrls[0]);
-        this._versionFilter = new(this.Config.Filtering);
-        this._registrationIndexFilter = new(
-            filter: this._versionFilter,
+
+        VersionFilter versionFilter = new(this.Config.Filtering);
+        this._filters = this.CreateFilters(
+            versionFilter: versionFilter,
             jsonDownloader: jsonDownloader,
-            currentTimeSource: currentTimeSource,
-            upstreamBaseUrl: this._upstreamBaseUrl,
-            logger: logger
+            currentTimeSource: currentTimeSource
+        );
+        this._minAgeExemptFilters = this.CreateFilters(
+            versionFilter: versionFilter.WithoutMinAge(),
+            jsonDownloader: jsonDownloader,
+            currentTimeSource: currentTimeSource
+        );
+    }
+
+    private ListingFilters CreateFilters(
+        VersionFilter versionFilter,
+        IJsonDownloader jsonDownloader,
+        ICurrentTimeSource currentTimeSource
+    )
+    {
+        return new(
+            Version: versionFilter,
+            Registration: new(
+                filter: versionFilter,
+                jsonDownloader: jsonDownloader,
+                currentTimeSource: currentTimeSource,
+                upstreamBaseUrl: this._upstreamBaseUrl,
+                logger: this._logger
+            )
         );
     }
 
@@ -81,12 +104,19 @@ public abstract class JsonIndexTransformerBase
 
         if (kind != VersionListingKind.NONE)
         {
-            return await this.GetFilteredVersionListingAsync(
-                path: path,
-                kind: kind,
-                userAgent: userAgent,
-                cancellationToken: cancellationToken
-            );
+            ListingFilters filters = this.GetListingFilters(path);
+
+            // An exempt package with only MinAge configured has nothing left to filter, so it stays as upstream sent it
+            if (filters.Version.IsEnabled)
+            {
+                return await this.GetFilteredVersionListingAsync(
+                    path: path,
+                    kind: kind,
+                    filters: filters,
+                    userAgent: userAgent,
+                    cancellationToken: cancellationToken
+                );
+            }
         }
 
         return await this.GetJsonFromUpstreamWithReplacementsAsync(
@@ -141,14 +171,24 @@ public abstract class JsonIndexTransformerBase
     private VersionListingKind GetVersionListingKind(string path, string queryString)
     {
         // With the default settings nothing is filtered, so responses stay exactly as upstream sent them
-        return this._versionFilter.IsEnabled && string.IsNullOrEmpty(queryString)
+        return this._filters.Version.IsEnabled && string.IsNullOrEmpty(queryString)
             ? VersionListingPaths.Classify(path)
             : VersionListingKind.NONE;
+    }
+
+    private ListingFilters GetListingFilters(string path)
+    {
+        string? packageId = VersionListingPaths.ListingPackageId(path);
+
+        return packageId is not null && this._filters.Version.IsMinAgeExempt(packageId)
+            ? this._minAgeExemptFilters
+            : this._filters;
     }
 
     private async ValueTask<JsonResult?> GetFilteredVersionListingAsync(
         string path,
         VersionListingKind kind,
+        ListingFilters filters,
         ProductInfoHeaderValue? userAgent,
         CancellationToken cancellationToken
     )
@@ -166,6 +206,7 @@ public abstract class JsonIndexTransformerBase
         string? filtered = await this.FilterVersionListingAsync(
             path: path,
             kind: kind,
+            filters: filters,
             json: response.Json,
             userAgent: userAgent,
             cancellationToken: cancellationToken
@@ -194,6 +235,7 @@ public abstract class JsonIndexTransformerBase
     private ValueTask<string?> FilterVersionListingAsync(
         string path,
         VersionListingKind kind,
+        in ListingFilters filters,
         string json,
         ProductInfoHeaderValue? userAgent,
         in CancellationToken cancellationToken
@@ -203,17 +245,19 @@ public abstract class JsonIndexTransformerBase
         {
             VersionListingKind.FLAT_CONTAINER_INDEX => this.FilterFlatContainerIndexAsync(
                 path: path,
+                filters: filters,
                 json: json,
                 userAgent: userAgent,
                 cancellationToken: cancellationToken
             ),
-            VersionListingKind.REGISTRATION_INDEX => this._registrationIndexFilter.FilterIndexAsync(
+            VersionListingKind.REGISTRATION_INDEX => filters.Registration.FilterIndexAsync(
                 indexJson: json,
                 userAgent: userAgent,
                 cancellationToken: cancellationToken
             ),
             _ => this.FilterRegistrationPageAsync(
                 path: path,
+                registrationFilter: filters.Registration,
                 json: json,
                 userAgent: userAgent,
                 cancellationToken: cancellationToken
@@ -223,6 +267,7 @@ public abstract class JsonIndexTransformerBase
 
     private async ValueTask<string?> FilterFlatContainerIndexAsync(
         string path,
+        ListingFilters filters,
         string json,
         ProductInfoHeaderValue? userAgent,
         CancellationToken cancellationToken
@@ -230,30 +275,32 @@ public abstract class JsonIndexTransformerBase
     {
         IReadOnlySet<string>? tooYoung = await this.GetTooYoungFlatContainerVersionsAsync(
             path: path,
+            filters: filters,
             userAgent: userAgent,
             cancellationToken: cancellationToken
         );
 
         return tooYoung is null
             ? null
-            : FlatContainerIndexFilter.Filter(json: json, filter: this._versionFilter, tooYoung: tooYoung);
+            : FlatContainerIndexFilter.Filter(json: json, filter: filters.Version, tooYoung: tooYoung);
     }
 
     private ValueTask<IReadOnlySet<string>?> GetTooYoungFlatContainerVersionsAsync(
         string path,
+        in ListingFilters filters,
         ProductInfoHeaderValue? userAgent,
         in CancellationToken cancellationToken
     )
     {
         // Flat container listings carry no publish dates, so the ages come from the package's registration index
-        string? registrationIndexPath = this._versionFilter.HasMinAge ? this.GetRegistrationIndexPath(path) : null;
+        string? registrationIndexPath = filters.Version.HasMinAge ? this.GetRegistrationIndexPath(path) : null;
 
         if (registrationIndexPath is null)
         {
             return ValueTask.FromResult<IReadOnlySet<string>?>(FrozenSet<string>.Empty);
         }
 
-        return this._registrationIndexFilter.GetTooYoungVersionsAsync(
+        return filters.Registration.GetTooYoungVersionsAsync(
             indexUri: this.GetRequestUri(path: registrationIndexPath, queryString: string.Empty),
             userAgent: userAgent,
             cancellationToken: cancellationToken
@@ -268,12 +315,13 @@ public abstract class JsonIndexTransformerBase
 
     private ValueTask<string?> FilterRegistrationPageAsync(
         string path,
+        RegistrationIndexFilter registrationFilter,
         string json,
         ProductInfoHeaderValue? userAgent,
         in CancellationToken cancellationToken
     )
     {
-        return this._registrationIndexFilter.FilterPageAsync(
+        return registrationFilter.FilterPageAsync(
             pageJson: json,
             indexUri: this.GetRequestUri(
                 path: VersionListingPaths.RegistrationIndexPathForPage(path),
@@ -360,4 +408,7 @@ public abstract class JsonIndexTransformerBase
             path.StartsWith(prefix, comparisonType: StringComparison.OrdinalIgnoreCase)
         );
     }
+
+    [DebuggerDisplay("MinAge: {Version.MinAge}")]
+    private readonly record struct ListingFilters(VersionFilter Version, RegistrationIndexFilter Registration);
 }

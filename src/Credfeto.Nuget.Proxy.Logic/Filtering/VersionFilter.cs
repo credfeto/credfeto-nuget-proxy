@@ -7,18 +7,41 @@ namespace Credfeto.Nuget.Proxy.Logic.Filtering;
 
 public sealed class VersionFilter
 {
+    private const char WILDCARD = '*';
+
     private readonly FilteringConfig _config;
 
     public VersionFilter(FilteringConfig config)
+        : this(config: config, minAge: config.MinAge) { }
+
+    private VersionFilter(FilteringConfig config, in TimeSpan minAge)
     {
         this._config = config;
+        this.MinAge = minAge;
     }
 
-    public bool IsEnabled => this._config.IsEnabled;
+    public bool IsEnabled => !this._config.IncludePreRelease || this._config.MaxVersions > 0 || this.HasMinAge;
 
-    public TimeSpan MinAge => this._config.MinAge;
+    public TimeSpan MinAge { get; }
 
-    public bool HasMinAge => this._config.MinAge > TimeSpan.Zero;
+    public bool HasMinAge => this.MinAge > TimeSpan.Zero;
+
+    public VersionFilter WithoutMinAge()
+    {
+        return new(config: this._config, minAge: TimeSpan.Zero);
+    }
+
+    public bool IsMinAgeExempt(string packageId)
+    {
+        return this._config.MinAgeExempt.Exists(pattern => MatchesPattern(pattern: pattern, packageId: packageId));
+    }
+
+    private static bool MatchesPattern(string pattern, string packageId)
+    {
+        return pattern is [.., WILDCARD]
+            ? packageId.StartsWith(value: pattern[..^1], comparisonType: StringComparison.OrdinalIgnoreCase)
+            : StringComparer.OrdinalIgnoreCase.Equals(x: pattern, y: packageId);
+    }
 
     public DateTimeOffset? GetPublishedCutoff(in DateTimeOffset now)
     {
@@ -28,9 +51,7 @@ public sealed class VersionFilter
         }
 
         // A MinAge reaching back before the earliest representable date holds back every dated version
-        return now - DateTimeOffset.MinValue <= this._config.MinAge
-            ? DateTimeOffset.MinValue
-            : now - this._config.MinAge;
+        return now - DateTimeOffset.MinValue <= this.MinAge ? DateTimeOffset.MinValue : now - this.MinAge;
     }
 
     public static bool IsTooYoung(in DateTimeOffset published, in DateTimeOffset cutoff)
