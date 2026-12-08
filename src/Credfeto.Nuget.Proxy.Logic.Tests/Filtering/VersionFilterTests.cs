@@ -53,7 +53,8 @@ public sealed class VersionFilterTests : LoggingTestBase
 
         // Sort order: ordinal, ascending
         string[] expected = ["1.0.0", "2.0.0"];
-        Assert.Equal(expected: expected, actual: allowed.Order(StringComparer.Ordinal));
+        string[] actual = [.. allowed.Order(StringComparer.Ordinal)];
+        Assert.Equal(expected: expected, actual: actual);
     }
 
     [Fact]

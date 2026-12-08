@@ -47,7 +47,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
 
     private static IHost BuildHost(IJsonTransformer jsonTransformer)
     {
-        ICurrentTimeSource timeSource = Substitute.For<ICurrentTimeSource>();
+        ICurrentTimeSource timeSource = GetSubstitute<ICurrentTimeSource>();
         timeSource.UtcNow().Returns(FixedTime);
 
         return new HostBuilder()
@@ -80,10 +80,10 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
 
-        ICurrentTimeSource timeSource = Substitute.For<ICurrentTimeSource>();
+        ICurrentTimeSource timeSource = GetSubstitute<ICurrentTimeSource>();
         timeSource.UtcNow().Returns(FixedTime);
 
         using IHost host = await new HostBuilder()
@@ -126,7 +126,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
 
         using IHost host = BuildHost(transformer);
@@ -147,7 +147,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
 
         using IHost host = BuildHost(transformer);
@@ -167,7 +167,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -197,7 +197,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
 
         const string JSON = """{"version":"3.0.0"}""";
         const string ETAG = "\"abc123\"";
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -230,7 +230,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
 
         const string JSON = """{"version":"3.0.0"}""";
         const string UNQUOTED_ETAG = "abc123";
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -340,7 +340,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
 
     private static IJsonTransformer CreateTransformer(string json, string eTag)
     {
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -360,7 +360,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
         CancellationToken cancellationToken = this.CancellationToken();
 
         const string JSON = """{"results":[]}""";
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -391,7 +391,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
         CancellationToken cancellationToken = this.CancellationToken();
 
         const string JSON = """{"results":[]}""";
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -427,7 +427,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
         CancellationToken cancellationToken = this.CancellationToken();
 
         const string JSON = """{"results":[]}""";
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -464,7 +464,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
         CancellationToken cancellationToken = this.CancellationToken();
 
         const string JSON = """{"version":"3.0.0"}""";
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -494,7 +494,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
         CancellationToken cancellationToken = this.CancellationToken();
 
         const string JSON = """{"version":"3.0.0"}""";
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -525,7 +525,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
 
         const string JSON = """{"version":"3.0.0"}""";
         const string ETAG = "\"abc123\"";
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -562,7 +562,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
 
         const string JSON = """{"version":"3.0.0"}""";
         const string ETAG = "\"abc123\"";
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -597,7 +597,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
 
         const string JSON = """{"version":"3.0.0"}""";
         const string ETAG = "\"abc123\"";
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -632,7 +632,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
 
         const string JSON = """{"version":"3.0.0"}""";
         const string ETAG = "\"abc123\"";
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -669,7 +669,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
 
         const string JSON = """{"version":"3.0.0"}""";
         const string ETAG = "\"abc123\"";
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -708,7 +708,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -738,7 +738,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -768,7 +768,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -796,7 +796,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -824,7 +824,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
@@ -852,7 +852,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        IJsonTransformer transformer = Substitute.For<IJsonTransformer>();
+        IJsonTransformer transformer = GetSubstitute<IJsonTransformer>();
         transformer.IsNuget.Returns(false);
         transformer
             .GetFromUpstreamAsync(
