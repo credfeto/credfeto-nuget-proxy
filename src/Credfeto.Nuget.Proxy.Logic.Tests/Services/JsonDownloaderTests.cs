@@ -332,7 +332,7 @@ public sealed class JsonDownloaderTests : LoggingTestBase
 
     private IJsonDownloader CreateDownloader(HttpClient client)
     {
-        IHttpClientFactory factory = Substitute.For<IHttpClientFactory>();
+        IHttpClientFactory factory = GetSubstitute<IHttpClientFactory>();
         factory.CreateClient(name: Arg.Any<string>()).Returns(client);
 
         return new Credfeto.Nuget.Proxy.Logic.Services.JsonDownloader(

@@ -115,7 +115,7 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
             expected: """{"versions":["1.0.0","2.0.0"],"source":"https://nuget.example.org/x"}""",
             actual: result.Value.Json
         );
-        Assert.NotEqual(expected: UPSTREAM_ETAG, actual: result.Value.ETag);
+        Assert.NotEqual(expected: UPSTREAM_ETAG, actual: result.Value.ETag, comparer: StringComparer.Ordinal);
         Assert.Equal(expected: 60, actual: result.Value.CacheMaxAgeSeconds);
     }
 
@@ -137,7 +137,11 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
 
         Assert.NotNull(stableOnly);
         Assert.NotNull(latestOnly);
-        Assert.NotEqual(expected: stableOnly.Value.ETag, actual: latestOnly.Value.ETag);
+        Assert.NotEqual(
+            expected: stableOnly.Value.ETag,
+            actual: latestOnly.Value.ETag,
+            comparer: StringComparer.Ordinal
+        );
     }
 
     [Fact]

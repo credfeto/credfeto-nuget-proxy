@@ -36,7 +36,7 @@ public sealed class PackageDownloaderTests : LoggingTestBase
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(expected) }
         );
         using HttpClient client = new(handler);
-        IHttpClientFactory factory = Substitute.For<IHttpClientFactory>();
+        IHttpClientFactory factory = GetSubstitute<IHttpClientFactory>();
         factory.CreateClient(name: Arg.Any<string>()).Returns(client);
 
         IPackageDownloader downloader = new PackageDownloader(Options.Create(Config), factory);
@@ -62,7 +62,7 @@ public sealed class PackageDownloaderTests : LoggingTestBase
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(expected) }
         );
         using HttpClient client = new(handler);
-        IHttpClientFactory factory = Substitute.For<IHttpClientFactory>();
+        IHttpClientFactory factory = GetSubstitute<IHttpClientFactory>();
         factory.CreateClient(name: Arg.Any<string>()).Returns(client);
 
         IPackageDownloader downloader = new PackageDownloader(Options.Create(Config), factory);
@@ -85,7 +85,7 @@ public sealed class PackageDownloaderTests : LoggingTestBase
 
         using TestHttpMessageHandler handler = new(new HttpResponseMessage(HttpStatusCode.NotFound));
         using HttpClient client = new(handler);
-        IHttpClientFactory factory = Substitute.For<IHttpClientFactory>();
+        IHttpClientFactory factory = GetSubstitute<IHttpClientFactory>();
         factory.CreateClient(name: Arg.Any<string>()).Returns(client);
 
         IPackageDownloader downloader = new PackageDownloader(Options.Create(Config), factory);

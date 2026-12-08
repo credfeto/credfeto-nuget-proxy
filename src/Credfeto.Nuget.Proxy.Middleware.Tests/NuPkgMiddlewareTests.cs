@@ -38,7 +38,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
 
     private static IHost BuildHost(INupkgSource nupkgSource)
     {
-        ICurrentTimeSource timeSource = Substitute.For<ICurrentTimeSource>();
+        ICurrentTimeSource timeSource = GetSubstitute<ICurrentTimeSource>();
         timeSource.UtcNow().Returns(FixedTime);
 
         return new HostBuilder()
@@ -70,8 +70,8 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        INupkgSource nupkgSource = Substitute.For<INupkgSource>();
-        ICurrentTimeSource timeSource = Substitute.For<ICurrentTimeSource>();
+        INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
+        ICurrentTimeSource timeSource = GetSubstitute<ICurrentTimeSource>();
         timeSource.UtcNow().Returns(FixedTime);
 
         using IHost host = await new HostBuilder()
@@ -113,7 +113,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        INupkgSource nupkgSource = Substitute.For<INupkgSource>();
+        INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
         using IHost host = BuildHost(nupkgSource);
         await host.StartAsync(cancellationToken);
 
@@ -132,7 +132,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        INupkgSource nupkgSource = Substitute.For<INupkgSource>();
+        INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
         using IHost host = BuildHost(nupkgSource);
         await host.StartAsync(cancellationToken);
 
@@ -150,7 +150,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        INupkgSource nupkgSource = Substitute.For<INupkgSource>();
+        INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
         nupkgSource
             .GetFromUpstreamAsync(
                 path: Arg.Any<string>(),
@@ -177,7 +177,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
         CancellationToken cancellationToken = this.CancellationToken();
 
         byte[] data = [1, 2, 3, 4];
-        INupkgSource nupkgSource = Substitute.For<INupkgSource>();
+        INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
         nupkgSource
             .GetFromUpstreamAsync(
                 path: Arg.Any<string>(),
@@ -206,7 +206,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
         CancellationToken cancellationToken = this.CancellationToken();
 
         byte[] data = [5, 6, 7];
-        INupkgSource nupkgSource = Substitute.For<INupkgSource>();
+        INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
         nupkgSource
             .GetFromUpstreamAsync(
                 path: Arg.Any<string>(),
@@ -233,7 +233,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        INupkgSource nupkgSource = Substitute.For<INupkgSource>();
+        INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
         nupkgSource
             .GetFromUpstreamAsync(
                 path: Arg.Any<string>(),
@@ -265,7 +265,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        INupkgSource nupkgSource = Substitute.For<INupkgSource>();
+        INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
         nupkgSource
             .GetFromUpstreamAsync(
                 path: Arg.Any<string>(),
@@ -291,7 +291,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        INupkgSource nupkgSource = Substitute.For<INupkgSource>();
+        INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
         nupkgSource
             .GetFromUpstreamAsync(
                 path: Arg.Any<string>(),
@@ -317,7 +317,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        INupkgSource nupkgSource = Substitute.For<INupkgSource>();
+        INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
         nupkgSource
             .GetFromUpstreamAsync(
                 path: Arg.Any<string>(),
@@ -343,7 +343,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
     {
         CancellationToken cancellationToken = this.CancellationToken();
 
-        INupkgSource nupkgSource = Substitute.For<INupkgSource>();
+        INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
         nupkgSource
             .GetFromUpstreamAsync(
                 path: Arg.Any<string>(),
