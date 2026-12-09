@@ -49,10 +49,10 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Target .NET 11 (net11.0) in all projects
 - Container base image moved to the .NET 11 runtime-deps 11.0-resolute-chiseled image
 - Enable the runtime-async compiler feature across all projects for more efficient async scheduling
-- SDK - Updated DotNet SDK to 11.0.100
 - Replaced Microsoft.Extensions.Http.Polly with Microsoft.Extensions.Http.Resilience - #139
 - Path lookup sets now use FrozenSet for faster, immutable lookups - #139
 - Restricted Credfeto.Nuget.Proxy.Server RuntimeIdentifiers to linux-x64 only - #142
+- SDK - Updated DotNet SDK to 11.0.101
 ### Deprecated
 ### Removed
 - Serilog.Enrichers.Demystifier as Ben.Demystifier is incompatible with Native AOT
