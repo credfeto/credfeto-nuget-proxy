@@ -167,6 +167,22 @@ public sealed class ProxyServerConfigValidationTests : LoggingTestBase
         Assert.Equal(expected: expected, actual: ProxyServerConfigValidation.MinAgeIsNotNegative(config));
     }
 
+    [Theory]
+    [InlineData("Credfeto.Nuget", true)]
+    [InlineData("Credfeto.*", true)]
+    [InlineData("*", false)]
+    [InlineData("Credfeto*", false)]
+    [InlineData("Cred*feto.*", false)]
+    [InlineData(".*", false)]
+    [InlineData("", false)]
+    [InlineData(" ", false)]
+    public static void MinAgeExemptEntriesAreValid_DependsOnEntry(string entry, bool expected)
+    {
+        ProxyServerConfig config = new() { Filtering = new() { MinAgeExempt = [entry] } };
+
+        Assert.Equal(expected: expected, actual: ProxyServerConfigValidation.MinAgeExemptEntriesAreValid(config));
+    }
+
     [Fact]
     public void IsPlaceholderPublicUrl_IsTrue_ForDefaultConfig()
     {

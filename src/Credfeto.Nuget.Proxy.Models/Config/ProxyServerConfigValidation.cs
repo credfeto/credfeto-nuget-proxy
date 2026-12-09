@@ -31,9 +31,27 @@ public static class ProxyServerConfigValidation
         return config.Filtering.MinAge >= TimeSpan.Zero;
     }
 
+    public static bool MinAgeExemptEntriesAreValid(ProxyServerConfig config)
+    {
+        return config.Filtering.MinAgeExempt.TrueForAll(IsValidMinAgeExemptEntry);
+    }
+
     public static bool IsPlaceholderPublicUrl(ProxyServerConfig config)
     {
         return StringComparer.Ordinal.Equals(x: config.PublicUrl, y: PlaceholderPublicUrl);
+    }
+
+    private static bool IsValidMinAgeExemptEntry(string? entry)
+    {
+        if (string.IsNullOrWhiteSpace(entry))
+        {
+            return false;
+        }
+
+        // A wildcard is only allowed as a trailing ".*" after a non-empty prefix, so "*" and "Name*" are rejected
+        int wildcard = entry.IndexOf('*', StringComparison.Ordinal);
+
+        return wildcard < 0 || wildcard == entry.Length - 1 && wildcard >= 2 && entry[wildcard - 1] == '.';
     }
 
     private static bool IsAbsoluteUri(string value)
