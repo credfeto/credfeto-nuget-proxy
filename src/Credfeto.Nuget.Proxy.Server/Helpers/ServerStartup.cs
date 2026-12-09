@@ -133,6 +133,10 @@ internal static class ServerStartup
                 validation: ProxyServerConfigValidation.MinAgeIsNotNegative,
                 failureMessage: "Proxy:Filtering:MinAge must not be negative"
             )
+            .Validate(
+                validation: ProxyServerConfigValidation.MinAgeExemptEntriesAreValid,
+                failureMessage: "Proxy:Filtering:MinAgeExempt entries must be a package ID or a prefix ending in '.*'"
+            )
             .ValidateOnStart();
 
         builder

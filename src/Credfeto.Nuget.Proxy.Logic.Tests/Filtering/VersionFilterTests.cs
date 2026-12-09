@@ -53,7 +53,8 @@ public sealed class VersionFilterTests : LoggingTestBase
 
         // Sort order: ordinal, ascending
         string[] expected = ["1.0.0", "2.0.0"];
-        Assert.Equal(expected: expected, actual: allowed.Order(StringComparer.Ordinal));
+        string[] actual = [.. allowed.Order(StringComparer.Ordinal)];
+        Assert.Equal(expected: expected, actual: actual);
     }
 
     [Fact]
@@ -140,6 +141,82 @@ public sealed class VersionFilterTests : LoggingTestBase
             expected: expected,
             actual: VersionFilter.IsTooYoung(published: cutoff + TimeSpan.FromTicks(offsetTicks), cutoff: cutoff)
         );
+    }
+
+    [Theory]
+    [InlineData("Credfeto.Example", "Credfeto.Example", true)]
+    [InlineData("credfeto.example", "Credfeto.Example", true)]
+    [InlineData("Credfeto.*", "Credfeto.Example", true)]
+    [InlineData("credfeto.*", "CREDFETO.EXAMPLE", true)]
+    [InlineData("*", "Credfeto.Example", true)]
+    [InlineData("Credfeto.Example", "Credfeto.Example.Extra", false)]
+    [InlineData("Credfeto.Example", "Credfeto.Exampl", false)]
+    [InlineData("Credfeto.*", "Credfeto", false)]
+    [InlineData("Other.*", "Credfeto.Example", false)]
+    [InlineData("*.Example", "Credfeto.Example", false)]
+    public static void IsMinAgeExempt_MatchesExactIdsAndTrailingWildcardPrefixes(
+        string pattern,
+        string packageId,
+        bool expected
+    )
+    {
+        VersionFilter filter = new(new() { MinAgeExempt = [pattern] });
+
+        Assert.Equal(expected: expected, actual: filter.IsMinAgeExempt(packageId));
+    }
+
+    [Fact]
+    public void IsMinAgeExempt_MatchesAnyListedPattern()
+    {
+        // Sort order: ordinal, ascending
+        VersionFilter filter = new(new() { MinAgeExempt = ["Credfeto.*", "Newtonsoft.Json"] });
+
+        Assert.True(filter.IsMinAgeExempt("newtonsoft.json"), userMessage: "Expected the second pattern to match");
+    }
+
+    [Fact]
+    public void IsMinAgeExempt_IsFalse_ByDefault()
+    {
+        VersionFilter filter = new(new() { MinAge = TimeSpan.FromDays(7) });
+
+        Assert.False(filter.IsMinAgeExempt("Credfeto.Example"), userMessage: "Expected no package to be exempt");
+    }
+
+    [Fact]
+    public void WithoutMinAge_DropsOnlyMinAge()
+    {
+        VersionFilter filter = new VersionFilter(
+            new()
+            {
+                IncludePreRelease = false,
+                MaxVersions = 2,
+                MinAge = TimeSpan.FromDays(7),
+            }
+        ).WithoutMinAge();
+
+        Assert.False(filter.HasMinAge, userMessage: "Expected MinAge to be lifted");
+        Assert.Equal(expected: TimeSpan.Zero, actual: filter.MinAge);
+        Assert.Null(filter.GetPublishedCutoff(DateTimeOffset.UnixEpoch));
+        Assert.True(filter.IsEnabled, userMessage: "Expected the other settings to keep filtering enabled");
+
+        // Sort order: version, ascending
+        AssertAllowed(filter: filter, expected: ["1.1.0", "1.2.0"]);
+    }
+
+    [Fact]
+    public void WithoutMinAge_IsDisabled_WhenMinAgeIsTheOnlySetting()
+    {
+        VersionFilter filter = new VersionFilter(new() { MinAge = TimeSpan.FromDays(7) }).WithoutMinAge();
+
+        Assert.False(filter.IsEnabled, userMessage: "Expected nothing left to filter");
+    }
+
+    [Fact]
+    public void WithoutMinAge_KeepsTheExemptions()
+    {
+        VersionFilter filter = new VersionFilter(new() { MinAgeExempt = ["Credfeto.*"] }).WithoutMinAge();
+
+        Assert.True(filter.IsMinAgeExempt("Credfeto.Example"), userMessage: "Expected the exemptions to be kept");
     }
 
     private static void AssertAllowed(VersionFilter filter, IEnumerable<string> expected)

@@ -42,6 +42,18 @@ public sealed class VersionListingPathsTests : LoggingTestBase
         Assert.Equal(expected: expected, actual: VersionListingPaths.FlatContainerPackageId(path));
     }
 
+    [Theory]
+    [InlineData("/v3-flatcontainer/Newtonsoft.Json/index.json", "Newtonsoft.Json")]
+    [InlineData("/v3/registration5-gz-semver2/newtonsoft.json/index.json", "newtonsoft.json")]
+    [InlineData("/v3/registration5-gz-semver2/newtonsoft.json/page/1.0.0/2.0.0.json", "newtonsoft.json")]
+    [InlineData("/v3-flatcontainer/newtonsoft.json/1.0.0/newtonsoft.json.1.0.0.nupkg", null)]
+    [InlineData("/v3/registration5-gz-semver2/newtonsoft.json/1.0.0.json", null)]
+    [InlineData("/v3/index.json", null)]
+    public static void ListingPackageId_ReturnsThePackageOfEachVersionListing(string path, string? expected)
+    {
+        Assert.Equal(expected: expected, actual: VersionListingPaths.ListingPackageId(path));
+    }
+
     [Fact]
     public void RegistrationIndexPathForPage_ReturnsThePackageIndex()
     {

@@ -20,6 +20,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Added a --self-test switch, run in the Docker final stage to fail broken builds (#136)
 - Filtering section (IncludePreRelease, MaxVersions) for registration and flat indexes - #143
 - Optional Filtering:MinAge hides newer package versions from registration and flat indexes (#144)
+- Filtering.MinAgeExempt setting to exempt allow-listed package IDs from the MinAge hold
 ### Fixed
 - Logging:LogLevel category overrides now apply, so ASP.NET Core request lines stay quiet (#148)
 - Use EphemeralKeySet when loading HTTPS certificate to fix Docker container startup failure

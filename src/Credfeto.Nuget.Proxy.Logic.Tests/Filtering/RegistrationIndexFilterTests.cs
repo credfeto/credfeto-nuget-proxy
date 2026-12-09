@@ -447,8 +447,12 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
 
         // Sort order: ordinal, ascending
         string[] expected = ["1.1.0", "1.2.0-BETA"];
-        Assert.Equal(expected: expected, actual: tooYoung.Order(StringComparer.Ordinal));
-        Assert.Contains(expected: "1.2.0-beta", collection: tooYoung);
+        string[] actual = [.. tooYoung.Order(StringComparer.Ordinal)];
+        Assert.Equal(expected: expected, actual: actual);
+        Assert.True(
+            tooYoung.Contains("1.2.0-beta"),
+            userMessage: "Expected the too-young set to match versions case-insensitively"
+        );
     }
 
     [Fact]

@@ -115,7 +115,7 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
             expected: """{"versions":["1.0.0","2.0.0"],"source":"https://nuget.example.org/x"}""",
             actual: result.Value.Json
         );
-        Assert.NotEqual(expected: UPSTREAM_ETAG, actual: result.Value.ETag);
+        Assert.NotEqual(expected: UPSTREAM_ETAG, actual: result.Value.ETag, comparer: StringComparer.Ordinal);
         Assert.Equal(expected: 60, actual: result.Value.CacheMaxAgeSeconds);
     }
 
@@ -137,7 +137,11 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
 
         Assert.NotNull(stableOnly);
         Assert.NotNull(latestOnly);
-        Assert.NotEqual(expected: stableOnly.Value.ETag, actual: latestOnly.Value.ETag);
+        Assert.NotEqual(
+            expected: stableOnly.Value.ETag,
+            actual: latestOnly.Value.ETag,
+            comparer: StringComparer.Ordinal
+        );
     }
 
     [Fact]
@@ -410,6 +414,185 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
             actual: result.Value.Json
         );
         Assert.Equal(expected: UPSTREAM_ETAG, actual: result.Value.ETag);
+    }
+
+    [Theory]
+    [InlineData(FLAT_PATH, "example")]
+    [InlineData(FLAT_PATH, "EXAMPLE")]
+    [InlineData(FLAT_PATH, "exam*")]
+    [InlineData(INDEX_PATH, "example")]
+    [InlineData(INDEX_PATH, "EXAMPLE")]
+    [InlineData(INDEX_PATH, "exam*")]
+    [InlineData(PAGE_PATH, "example")]
+    [InlineData(PAGE_PATH, "EXAMPLE")]
+    [InlineData(PAGE_PATH, "exam*")]
+    public async Task GetFromUpstreamAsync_ReturnsUpstreamJsonUnchanged_WhenThePackageIsMinAgeExemptAsync(
+        string path,
+        string pattern
+    )
+    {
+        string upstreamJson = this.UpstreamWithYoungVersion(path);
+
+        JsonResult? result = await this.GetAsync(
+            filtering: new() { MinAge = MinAge, MinAgeExempt = [pattern] },
+            nuget: true,
+            path: path
+        );
+
+        string publicJson = upstreamJson.Replace(
+            oldValue: UPSTREAM,
+            newValue: PUBLIC,
+            comparisonType: StringComparison.Ordinal
+        );
+
+        Assert.NotNull(result);
+        Assert.Equal(expected: publicJson, actual: result.Value.Json);
+        Assert.Equal(expected: UPSTREAM_ETAG, actual: result.Value.ETag);
+    }
+
+    [Theory]
+    [InlineData(FLAT_PATH, "exampl")]
+    [InlineData(FLAT_PATH, "examples")]
+    [InlineData(FLAT_PATH, "example.*")]
+    [InlineData(INDEX_PATH, "exampl")]
+    [InlineData(INDEX_PATH, "examples")]
+    [InlineData(INDEX_PATH, "example.*")]
+    [InlineData(PAGE_PATH, "exampl")]
+    [InlineData(PAGE_PATH, "examples")]
+    [InlineData(PAGE_PATH, "example.*")]
+    public async Task GetFromUpstreamAsync_HoldsBackTooYoungVersions_WhenNoExemptionMatchesAsync(
+        string path,
+        string pattern
+    )
+    {
+        string upstreamJson = this.UpstreamWithYoungVersion(path);
+
+        JsonResult? result = await this.GetAsync(
+            filtering: new() { MinAge = MinAge, MinAgeExempt = [pattern] },
+            nuget: true,
+            path: path
+        );
+
+        string publicJson = upstreamJson.Replace(
+            oldValue: UPSTREAM,
+            newValue: PUBLIC,
+            comparisonType: StringComparison.Ordinal
+        );
+
+        Assert.NotNull(result);
+        Assert.NotEqual(expected: publicJson, actual: result.Value.Json, comparer: StringComparer.Ordinal);
+        Assert.NotEqual(expected: UPSTREAM_ETAG, actual: result.Value.ETag, comparer: StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetFromUpstreamAsync_StillAppliesTheOtherSettings_WhenThePackageIsMinAgeExemptAsync()
+    {
+        this.Upstream(path: FLAT_PATH, json: """{"versions":["1.0.0","1.1.0","2.0.0-beta","2.0.0"]}""");
+        this.Upstream(
+            path: INDEX_PATH,
+            json: AgedIndex(
+                AgedLeaf(version: "1.0.0", age: MinAge * 3),
+                AgedLeaf(version: "1.1.0", age: MinAge * 2),
+                AgedLeaf(version: "2.0.0-beta", age: MinAge * 2),
+                AgedLeaf(version: "2.0.0", age: TimeSpan.FromHours(1))
+            )
+        );
+
+        JsonResult? result = await this.GetAsync(
+            filtering: new()
+            {
+                IncludePreRelease = false,
+                MaxVersions = 1,
+                MinAge = MinAge,
+                MinAgeExempt = ["Example"],
+            },
+            nuget: true,
+            path: FLAT_PATH
+        );
+
+        Assert.NotNull(result);
+        Assert.Equal(expected: """{"versions":["2.0.0"]}""", actual: result.Value.Json);
+        await this
+            ._jsonDownloader.Received(1)
+            .ReadUpstreamAsync(
+                requestUri: Arg.Any<Uri>(),
+                userAgent: Arg.Any<ProductInfoHeaderValue?>(),
+                useCache: Arg.Any<bool>(),
+                cancellationToken: Arg.Any<CancellationToken>()
+            );
+        this._currentTimeSource.DidNotReceive().UtcNow();
+    }
+
+    [Fact]
+    public async Task GetFromUpstreamAsync_StillDropsPreReleases_FromAMinAgeExemptRegistrationIndexAsync()
+    {
+        this.Upstream(
+            path: INDEX_PATH,
+            json: AgedIndex(
+                AgedLeaf(version: "1.0.0", age: MinAge * 2),
+                AgedLeaf(version: "2.0.0-beta", age: MinAge * 2),
+                AgedLeaf(version: "2.0.0", age: TimeSpan.FromHours(1))
+            )
+        );
+
+        JsonResult? result = await this.GetAsync(
+            filtering: new()
+            {
+                IncludePreRelease = false,
+                MinAge = MinAge,
+                MinAgeExempt = ["Example"],
+            },
+            nuget: true,
+            path: INDEX_PATH
+        );
+
+        Assert.NotNull(result);
+        Assert.Contains(
+            expectedSubstring: "\"version\":\"1.0.0\"",
+            actualString: result.Value.Json,
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.Contains(
+            expectedSubstring: "\"version\":\"2.0.0\"",
+            actualString: result.Value.Json,
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(
+            expectedSubstring: "2.0.0-beta",
+            actualString: result.Value.Json,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    private string UpstreamWithYoungVersion(string path)
+    {
+        // Sort order: version, ascending, with the newest version published too recently
+        string[] leaves =
+        [
+            AgedLeaf(version: "1.0.0", age: MinAge * 2),
+            AgedLeaf(version: "2.0.0", age: TimeSpan.FromHours(1)),
+        ];
+        string index = AgedIndex(leaves);
+        this.Upstream(path: INDEX_PATH, json: index);
+
+        if (StringComparer.Ordinal.Equals(x: path, y: INDEX_PATH))
+        {
+            return index;
+        }
+
+        string listing = StringComparer.Ordinal.Equals(x: path, y: FLAT_PATH)
+            ? """{"versions":["1.0.0","2.0.0"]}"""
+            : AgedPage(leaves);
+        this.Upstream(path: path, json: listing);
+
+        return listing;
+    }
+
+    private static string AgedPage(params string[] leaves)
+    {
+        string items = string.Join(separator: ',', value: leaves);
+
+        return $$"""{"@id":"{{UPSTREAM}}{{PAGE_PATH}}","count":{{leaves.Length}},"items":[{{items}}],"lower":"1.0.0","upper":"2.0.0"}""";
     }
 
     private static string AgedIndex(params string[] leaves)

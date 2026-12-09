@@ -19,7 +19,8 @@ response is passed through exactly as upstream sent it.
     "Filtering": {
       "IncludePreRelease": true,
       "MaxVersions": 0,
-      "MinAge": "00:00:00"
+      "MinAge": "00:00:00",
+      "MinAgeExempt": []
     }
   }
 }
@@ -30,6 +31,7 @@ response is passed through exactly as upstream sent it.
 | `IncludePreRelease` | `true`     | When `false`, pre-release versions (such as `2.0.0-beta.1`) are removed from the listings.                                                   |
 | `MaxVersions`       | `0`        | When greater than `0`, only the highest N versions (after the pre-release and age filtering) are kept. `0` keeps every version.              |
 | `MinAge`            | `00:00:00` | When greater than zero, versions published more recently than this are held back until they are old enough. `00:00:00` keeps every version.  |
+| `MinAgeExempt`      | `[]`       | Package IDs that `MinAge` does not apply to. `IncludePreRelease` and `MaxVersions` still apply to them.                                      |
 
 `MinAge` is a .NET `TimeSpan`, written as `days.hours:minutes:seconds`. For example, `"7.00:00:00"` holds back any
 version published in the last 7 days, giving the community time to spot a compromised or broken release before your
@@ -40,6 +42,22 @@ builds pick it up:
   "Proxy": {
     "Filtering": {
       "MinAge": "7.00:00:00"
+    }
+  }
+}
+```
+
+`MinAgeExempt` lists packages whose new versions are served at once, such as your own packages. Each entry is either
+an exact package ID or a prefix ending in `*`, and matching ignores case. `"Credfeto.*"` exempts every package whose ID
+starts with `Credfeto.`, but not a package called `Credfeto`. Only `MinAge` is lifted: an exempt package is still
+filtered by `IncludePreRelease` and `MaxVersions`.
+
+```json
+{
+  "Proxy": {
+    "Filtering": {
+      "MinAge": "7.00:00:00",
+      "MinAgeExempt": ["Credfeto.*", "Newtonsoft.Json"]
     }
   }
 }
@@ -80,8 +98,8 @@ A filtered-out version, including one held back by `MinAge`, no longer exists as
 
 A project that references a version newer than `MinAge` fails to restore until that version is old enough.
 
-Raise `MaxVersions`, lower `MinAge` or set `IncludePreRelease` to `true` if a project needs a version that the filter
-hides.
+Raise `MaxVersions`, lower `MinAge`, add the package to `MinAgeExempt` or set `IncludePreRelease` to `true` if a
+project needs a version that the filter hides.
 
 ## Build Status
 
