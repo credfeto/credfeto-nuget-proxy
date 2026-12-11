@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,6 +11,7 @@ using Credfeto.Nuget.Proxy.Models.Config;
 using FunFair.Test.Common;
 using Microsoft.Extensions.Options;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Xunit;
 
 namespace Credfeto.Nuget.Proxy.Logic.Tests.Services;
@@ -23,6 +25,8 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
     private const string REGISTRATION_PATH = "/v3/registration5-gz-semver2/example";
     private const string INDEX_PATH = REGISTRATION_PATH + "/index.json";
     private const string PAGE_PATH = REGISTRATION_PATH + "/page/1.0.0/2.0.0.json";
+    private const string UNLISTED = "\"listed\":false";
+    private const string DEPRECATED = "\"deprecation\":{\"reasons\":[\"Legacy\"]}";
 
     // Deliberately odd whitespace, which only survives when the response is passed through untouched
     private const string FLAT_JSON =
@@ -81,19 +85,137 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
         this._currentTimeSource.UtcNow().Returns(Now);
     }
 
-    [Theory]
-    [InlineData(FLAT_PATH)]
-    [InlineData(INDEX_PATH)]
-    [InlineData(PAGE_PATH)]
-    public async Task GetFromUpstreamAsync_ReturnsUpstreamJsonUnchanged_WithDefaultSettingsAsync(string path)
+    [Fact]
+    public async Task GetFromUpstreamAsync_ReturnsStandardFlatContainerIndexUnchanged_WithDefaultSettingsAsync()
     {
-        const string UNTOUCHED = """{ "versions" : [ "1.0.0", "2.0.0-beta" ], "items" : [ ] }""";
-        this.Upstream(path: path, json: UNTOUCHED);
+        const string UNTOUCHED = """{ "versions" : [ "1.0.0", "2.0.0-beta" ] }""";
+        this.Upstream(path: FLAT_PATH, json: UNTOUCHED);
 
-        JsonResult? result = await this.GetAsync(filtering: new(), nuget: false, path: path);
+        JsonResult? result = await this.GetAsync(filtering: new(), nuget: false, path: FLAT_PATH);
 
         Assert.NotNull(result);
         Assert.Equal(expected: UNTOUCHED, actual: result.Value.Json);
+        Assert.Equal(expected: UPSTREAM_ETAG, actual: result.Value.ETag);
+        await this
+            ._jsonDownloader.Received(1)
+            .ReadUpstreamAsync(
+                requestUri: Arg.Any<Uri>(),
+                userAgent: Arg.Any<ProductInfoHeaderValue?>(),
+                useCache: Arg.Any<bool>(),
+                cancellationToken: Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Theory]
+    [InlineData(UNLISTED)]
+    [InlineData(DEPRECATED)]
+    public async Task GetFromUpstreamAsync_DropsHiddenVersions_FromNugetOrgFlatContainerIndex_WithDefaultSettingsAsync(
+        string status
+    )
+    {
+        this.Upstream(path: FLAT_PATH, json: FLAT_JSON);
+        this.Upstream(
+            path: INDEX_PATH,
+            json: AgedIndex(
+                AgedLeaf(version: "1.0.0", age: MinAge),
+                AgedLeaf(version: "2.0.0-beta", age: MinAge),
+                StatusLeaf(version: "2.0.0", status: status)
+            )
+        );
+
+        JsonResult? result = await this.GetAsync(filtering: new(), nuget: true, path: FLAT_PATH);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            expected: """{"versions":["1.0.0","2.0.0-beta"],"source":"https://nuget.example.org/x"}""",
+            actual: result.Value.Json
+        );
+        Assert.NotEqual(expected: UPSTREAM_ETAG, actual: result.Value.ETag, comparer: StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, UNLISTED)]
+    [InlineData(false, DEPRECATED)]
+    [InlineData(true, UNLISTED)]
+    [InlineData(true, DEPRECATED)]
+    public async Task GetFromUpstreamAsync_DropsHiddenVersions_FromRegistrationIndex_WithDefaultSettingsAsync(
+        bool nuget,
+        string status
+    )
+    {
+        this.Upstream(
+            path: INDEX_PATH,
+            json: AgedIndex(AgedLeaf(version: "1.0.0", age: MinAge), StatusLeaf(version: "2.0.0", status: status))
+        );
+
+        JsonResult? result = await this.GetAsync(filtering: new(), nuget: nuget, path: INDEX_PATH);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            expected: AgedIndex(AgedLeaf(version: "1.0.0", age: MinAge))
+                .Replace(
+                    oldValue: "\"upper\":\"2.0.0\"",
+                    newValue: "\"upper\":\"1.0.0\"",
+                    comparisonType: StringComparison.Ordinal
+                )
+                .Replace(oldValue: UPSTREAM, newValue: PUBLIC, comparisonType: StringComparison.Ordinal),
+            actual: result.Value.Json
+        );
+        Assert.NotEqual(expected: UPSTREAM_ETAG, actual: result.Value.ETag, comparer: StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(UNLISTED)]
+    [InlineData(DEPRECATED)]
+    public async Task GetFromUpstreamAsync_DropsHiddenVersions_FromRegistrationPage_WithDefaultSettingsAsync(
+        string status
+    )
+    {
+        this.Upstream(path: INDEX_PATH, json: REMOTE_INDEX_JSON);
+        this.Upstream(
+            path: PAGE_PATH,
+            json: AgedPage(AgedLeaf(version: "1.0.0", age: MinAge), StatusLeaf(version: "2.0.0", status: status))
+        );
+
+        JsonResult? result = await this.GetAsync(filtering: new(), nuget: false, path: PAGE_PATH);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            expected: AgedPage(AgedLeaf(version: "1.0.0", age: MinAge))
+                .Replace(
+                    oldValue: "\"upper\":\"2.0.0\"",
+                    newValue: "\"upper\":\"1.0.0\"",
+                    comparisonType: StringComparison.Ordinal
+                )
+                .Replace(oldValue: UPSTREAM, newValue: PUBLIC, comparisonType: StringComparison.Ordinal),
+            actual: result.Value.Json
+        );
+    }
+
+    [Theory]
+    [InlineData(FLAT_PATH, FLAT_JSON)]
+    [InlineData(PAGE_PATH, PAGE_JSON)]
+    public async Task GetFromUpstreamAsync_ReturnsTheListingUnfiltered_WhenTheRegistrationIndexCannotBeDownloadedAsync(
+        string path,
+        string json
+    )
+    {
+        this.Upstream(path: path, json: json);
+        this._jsonDownloader.ReadUpstreamAsync(
+                requestUri: new Uri(UPSTREAM + INDEX_PATH),
+                userAgent: Arg.Any<ProductInfoHeaderValue?>(),
+                useCache: Arg.Any<bool>(),
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new HttpRequestException("Upstream unavailable"));
+
+        JsonResult? result = await this.GetAsync(filtering: new(), nuget: true, path: path);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            expected: json.Replace(oldValue: UPSTREAM, newValue: PUBLIC, comparisonType: StringComparison.Ordinal),
+            actual: result.Value.Json
+        );
         Assert.Equal(expected: UPSTREAM_ETAG, actual: result.Value.ETag);
     }
 
@@ -103,6 +225,7 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
     public async Task GetFromUpstreamAsync_FiltersFlatContainerIndex_ThenReplacesUrlsAsync(bool nuget)
     {
         this.Upstream(path: FLAT_PATH, json: FLAT_JSON);
+        this.Upstream(path: INDEX_PATH, json: INLINE_INDEX_JSON);
 
         JsonResult? result = await this.GetAsync(
             filtering: new() { IncludePreRelease = false },
@@ -264,9 +387,10 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task GetFromUpstreamAsync_DoesNotLookUpAges_WhenMinAgeIsNotSetAsync(bool nuget)
+    public async Task GetFromUpstreamAsync_DoesNotReadTheClock_WhenMinAgeIsNotSetAsync(bool nuget)
     {
         this.Upstream(path: FLAT_PATH, json: FLAT_JSON);
+        this.Upstream(path: INDEX_PATH, json: INLINE_INDEX_JSON);
 
         JsonResult? result = await this.GetAsync(
             filtering: new() { IncludePreRelease = false },
@@ -275,8 +399,10 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
         );
 
         Assert.NotNull(result);
+
+        // Only nuget.org's flat container listing reads the registration index, for the listing status of each version
         await this
-            ._jsonDownloader.Received(1)
+            ._jsonDownloader.Received(nuget ? 2 : 1)
             .ReadUpstreamAsync(
                 requestUri: Arg.Any<Uri>(),
                 userAgent: Arg.Any<ProductInfoHeaderValue?>(),
@@ -426,7 +552,7 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
     [InlineData(PAGE_PATH, "example")]
     [InlineData(PAGE_PATH, "EXAMPLE")]
     [InlineData(PAGE_PATH, "exam*")]
-    public async Task GetFromUpstreamAsync_ReturnsUpstreamJsonUnchanged_WhenThePackageIsMinAgeExemptAsync(
+    public async Task GetFromUpstreamAsync_KeepsTooYoungVersions_WhenThePackageIsMinAgeExemptAsync(
         string path,
         string pattern
     )
@@ -447,7 +573,6 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
 
         Assert.NotNull(result);
         Assert.Equal(expected: publicJson, actual: result.Value.Json);
-        Assert.Equal(expected: UPSTREAM_ETAG, actual: result.Value.ETag);
     }
 
     [Theory]
@@ -513,7 +638,7 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
         Assert.NotNull(result);
         Assert.Equal(expected: """{"versions":["2.0.0"]}""", actual: result.Value.Json);
         await this
-            ._jsonDownloader.Received(1)
+            ._jsonDownloader.Received(2)
             .ReadUpstreamAsync(
                 requestUri: Arg.Any<Uri>(),
                 userAgent: Arg.Any<ProductInfoHeaderValue?>(),
@@ -610,6 +735,11 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
         );
 
         return $$$"""{"@id":"{{{UPSTREAM}}}{{{REGISTRATION_PATH}}}/{{{version}}}.json","catalogEntry":{"id":"Example","published":"{{{published}}}","version":"{{{version}}}"}}""";
+    }
+
+    private static string StatusLeaf(string version, string status)
+    {
+        return $$$"""{"@id":"{{{UPSTREAM}}}{{{REGISTRATION_PATH}}}/{{{version}}}.json","catalogEntry":{"id":"Example",{{{status}}},"version":"{{{version}}}"}}""";
     }
 
     private void Upstream(string path, string json)

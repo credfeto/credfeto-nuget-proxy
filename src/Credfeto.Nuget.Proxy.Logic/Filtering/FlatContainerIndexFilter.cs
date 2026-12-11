@@ -6,7 +6,7 @@ namespace Credfeto.Nuget.Proxy.Logic.Filtering;
 
 public static class FlatContainerIndexFilter
 {
-    public static string? Filter(string json, VersionFilter filter, IReadOnlySet<string> tooYoung)
+    public static string? Filter(string json, VersionFilter filter, IReadOnlySet<string> hidden)
     {
         JsonObject? root = VersionListingJson.TryParseObject(json);
 
@@ -23,7 +23,7 @@ public static class FlatContainerIndexFilter
         }
 
         IReadOnlySet<string> allowed = filter.SelectAllowed(
-            versions.Where(version => !tooYoung.Contains(PackageVersionComparer.StripMetadata(version)))
+            versions.Where(version => !hidden.Contains(PackageVersionComparer.StripMetadata(version)))
         );
 
         root["versions"] = new JsonArray([.. versions.Where(allowed.Contains).Select(ToNode)]);
