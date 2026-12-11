@@ -52,6 +52,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Replaced Microsoft.Extensions.Http.Polly with Microsoft.Extensions.Http.Resilience - #139
 - Path lookup sets now use FrozenSet for faster, immutable lookups - #139
 - Restricted Credfeto.Nuget.Proxy.Server RuntimeIdentifiers to linux-x64 only - #142
+- Docker - Pin runtime-deps base image to 11.0-resolute-chiseled by digest
 - SDK - Updated DotNet SDK to 11.0.101
 ### Deprecated
 ### Removed
