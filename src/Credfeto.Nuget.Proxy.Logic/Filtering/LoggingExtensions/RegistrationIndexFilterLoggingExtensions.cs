@@ -18,4 +18,11 @@ internal static partial class RegistrationIndexFilterLoggingExtensions
         TimeSpan age,
         TimeSpan minAge
     );
+
+    [LoggerMessage(
+        LogLevel.Warning,
+        EventId = 9,
+        Message = "Could not read registration data from {upstream}: unlisted and deprecated versions are not hidden"
+    )]
+    public static partial void RegistrationDataUnavailable(this ILogger logger, Uri upstream, Exception exception);
 }

@@ -100,14 +100,13 @@ public abstract class JsonIndexTransformerBase
             }
         }
 
-        VersionListingKind kind = this.GetVersionListingKind(path: path, queryString: queryString);
+        VersionListingKind kind = GetVersionListingKind(path: path, queryString: queryString);
 
         if (kind != VersionListingKind.NONE)
         {
             ListingFilters filters = this.GetListingFilters(path);
 
-            // An exempt package with only MinAge configured has nothing left to filter, so it stays as upstream sent it
-            if (filters.Version.IsEnabled)
+            if (this.ShouldFilter(path: path, kind: kind, versionFilter: filters.Version))
             {
                 return await this.GetFilteredVersionListingAsync(
                     path: path,
@@ -168,12 +167,18 @@ public abstract class JsonIndexTransformerBase
         return new(Json: json, this.GetJsonCacheMaxAge(path), ETag: response.ETag);
     }
 
-    private VersionListingKind GetVersionListingKind(string path, string queryString)
+    private static VersionListingKind GetVersionListingKind(string path, string queryString)
     {
-        // With the default settings nothing is filtered, so responses stay exactly as upstream sent them
-        return this._filters.Version.IsEnabled && string.IsNullOrEmpty(queryString)
-            ? VersionListingPaths.Classify(path)
-            : VersionListingKind.NONE;
+        return string.IsNullOrEmpty(queryString) ? VersionListingPaths.Classify(path) : VersionListingKind.NONE;
+    }
+
+    private bool ShouldFilter(string path, VersionListingKind kind, VersionFilter versionFilter)
+    {
+        // Unlisted and deprecated versions are always hidden, but a flat container listing only learns which they
+        // are from a registration index: without one, it is filtered only when the settings ask for it
+        return kind != VersionListingKind.FLAT_CONTAINER_INDEX
+            || versionFilter.IsEnabled
+            || this.GetRegistrationIndexPath(path) is not null;
     }
 
     private ListingFilters GetListingFilters(string path)
@@ -273,34 +278,35 @@ public abstract class JsonIndexTransformerBase
         CancellationToken cancellationToken
     )
     {
-        IReadOnlySet<string>? tooYoung = await this.GetTooYoungFlatContainerVersionsAsync(
+        IReadOnlySet<string>? hidden = await this.GetHiddenFlatContainerVersionsAsync(
             path: path,
             filters: filters,
             userAgent: userAgent,
             cancellationToken: cancellationToken
         );
 
-        return tooYoung is null
+        return hidden is null
             ? null
-            : FlatContainerIndexFilter.Filter(json: json, filter: filters.Version, tooYoung: tooYoung);
+            : FlatContainerIndexFilter.Filter(json: json, filter: filters.Version, hidden: hidden);
     }
 
-    private ValueTask<IReadOnlySet<string>?> GetTooYoungFlatContainerVersionsAsync(
+    private ValueTask<IReadOnlySet<string>?> GetHiddenFlatContainerVersionsAsync(
         string path,
         in ListingFilters filters,
         ProductInfoHeaderValue? userAgent,
         in CancellationToken cancellationToken
     )
     {
-        // Flat container listings carry no publish dates, so the ages come from the package's registration index
-        string? registrationIndexPath = filters.Version.HasMinAge ? this.GetRegistrationIndexPath(path) : null;
+        // Flat container listings carry no publish dates or listing status, so both come from the package's
+        // registration index
+        string? registrationIndexPath = this.GetRegistrationIndexPath(path);
 
         if (registrationIndexPath is null)
         {
             return ValueTask.FromResult<IReadOnlySet<string>?>(FrozenSet<string>.Empty);
         }
 
-        return filters.Registration.GetTooYoungVersionsAsync(
+        return filters.Registration.GetHiddenVersionsAsync(
             indexUri: this.GetRequestUri(path: registrationIndexPath, queryString: string.Empty),
             userAgent: userAgent,
             cancellationToken: cancellationToken
@@ -309,7 +315,7 @@ public abstract class JsonIndexTransformerBase
 
     protected virtual string? GetRegistrationIndexPath(string flatContainerIndexPath)
     {
-        // Only upstreams with a known registration layout can supply publish dates for a flat container listing
+        // Only upstreams with a known registration layout can supply the status of flat container versions
         return null;
     }
 

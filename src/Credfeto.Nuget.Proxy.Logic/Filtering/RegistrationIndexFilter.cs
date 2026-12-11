@@ -1,9 +1,9 @@
 using System;
-using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
+using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -131,18 +131,13 @@ public sealed class RegistrationIndexFilter
         return page.ToJsonString();
     }
 
-    public async ValueTask<IReadOnlySet<string>?> GetTooYoungVersionsAsync(
+    public async ValueTask<IReadOnlySet<string>?> GetHiddenVersionsAsync(
         Uri indexUri,
         ProductInfoHeaderValue? userAgent,
         CancellationToken cancellationToken
     )
     {
         AgeLimit? ageLimit = this.GetAgeLimit();
-
-        if (ageLimit is null)
-        {
-            return FrozenSet<string>.Empty;
-        }
 
         IReadOnlyList<LoadedRegistrationPage>? loaded = await this.LoadIndexAsync(
             indexUri: indexUri,
@@ -156,15 +151,15 @@ public sealed class RegistrationIndexFilter
             return null;
         }
 
-        List<JsonNode> tooYoung =
+        List<JsonNode> hidden =
         [
-            .. loaded.SelectMany(page => page.Leaves).Where(leaf => IsTooYoung(leaf: leaf, ageLimit: ageLimit)),
+            .. loaded.SelectMany(page => page.Leaves).Where(leaf => IsHidden(leaf: leaf, ageLimit: ageLimit)),
         ];
 
-        this.LogHeldBack(leaves: tooYoung, ageLimit: ageLimit);
+        this.LogHeldBack(leaves: hidden, ageLimit: ageLimit);
 
         // Flat container listings carry no build metadata, so versions are matched without it
-        return tooYoung
+        return hidden
             .Select(GetLeafVersion)
             .OfType<string>()
             .Select(PackageVersionComparer.StripMetadata)
@@ -192,16 +187,13 @@ public sealed class RegistrationIndexFilter
         CancellationToken cancellationToken
     )
     {
-        JsonResponse indexResponse = await this._jsonDownloader.ReadUpstreamAsync(
+        string? indexJson = await this.TryReadUpstreamAsync(
             requestUri: indexUri,
             userAgent: userAgent,
-            useCache: true,
             cancellationToken: cancellationToken
         );
 
-        JsonObject? index = VersionListingJson.TryParseObject(indexResponse.Json);
-
-        if (index?["items"] is not JsonArray pages)
+        if (indexJson is null || VersionListingJson.TryParseObject(indexJson)?["items"] is not JsonArray pages)
         {
             return null;
         }
@@ -221,10 +213,7 @@ public sealed class RegistrationIndexFilter
 
     private static IEnumerable<string> EligibleVersions(IEnumerable<JsonNode> leaves, AgeLimit? ageLimit)
     {
-        return leaves
-            .Where(leaf => !IsTooYoung(leaf: leaf, ageLimit: ageLimit))
-            .Select(GetLeafVersion)
-            .OfType<string>();
+        return leaves.Where(leaf => !IsHidden(leaf: leaf, ageLimit: ageLimit)).Select(GetLeafVersion).OfType<string>();
     }
 
     private async ValueTask<IReadOnlyList<LoadedRegistrationPage>?> LoadPagesAsync(
@@ -245,8 +234,9 @@ public sealed class RegistrationIndexFilter
         int candidates = 0;
 
         // Pages are in ascending version order, so walking down from the highest page can stop once enough
-        // candidates are found: no lower page can hold a version that would make the cut. Versions too young
-        // to serve are not candidates, so a page of only recent releases does not stop the walk.
+        // candidates are found: no lower page can hold a version that would make the cut. Hidden versions
+        // (unlisted, deprecated or too young to serve) are not candidates, so a page of only those does not stop
+        // the walk.
         for (int index = pageObjects.Count - 1; index >= 0 && !this._filter.HasEnough(candidates); --index)
         {
             JsonObject page = pageObjects[index];
@@ -290,14 +280,40 @@ public sealed class RegistrationIndexFilter
             return null;
         }
 
-        JsonResponse response = await this._jsonDownloader.ReadUpstreamAsync(
+        string? pageJson = await this.TryReadUpstreamAsync(
             requestUri: pageUri,
             userAgent: userAgent,
-            useCache: true,
             cancellationToken: cancellationToken
         );
 
-        return VersionListingJson.TryParseObject(response.Json)?["items"] as JsonArray;
+        return pageJson is null ? null : VersionListingJson.TryParseObject(pageJson)?["items"] as JsonArray;
+    }
+
+    private async ValueTask<string?> TryReadUpstreamAsync(
+        Uri requestUri,
+        ProductInfoHeaderValue? userAgent,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            JsonResponse response = await this._jsonDownloader.ReadUpstreamAsync(
+                requestUri: requestUri,
+                userAgent: userAgent,
+                useCache: true,
+                cancellationToken: cancellationToken
+            );
+
+            return response.Json;
+        }
+        catch (HttpRequestException exception)
+        {
+            // Hiding versions always applies, so registration data that cannot be read leaves the listing as
+            // upstream sent it rather than failing the request
+            this._logger.RegistrationDataUnavailable(upstream: requestUri, exception: exception);
+
+            return null;
+        }
     }
 
     private Uri? GetUpstreamPageUri(JsonObject page)
@@ -388,6 +404,20 @@ public sealed class RegistrationIndexFilter
 
         // A leaf without a version cannot be judged, so it is left as upstream sent it
         return version is null || allowed.Contains(version);
+    }
+
+    private static bool IsHidden(JsonNode leaf, AgeLimit? ageLimit)
+    {
+        return IsUnavailable(GetCatalogEntry(leaf)) || IsTooYoung(leaf: leaf, ageLimit: ageLimit);
+    }
+
+    private static bool IsUnavailable(JsonObject? catalogEntry)
+    {
+        // A missing or non-boolean listed flag means listed, as the registration schema defaults it to true
+        bool unlisted =
+            catalogEntry?["listed"] is JsonValue listed && listed.TryGetValue(out bool isListed) && !isListed;
+
+        return unlisted || catalogEntry?["deprecation"] is JsonObject;
     }
 
     private static bool IsTooYoung(JsonNode leaf, AgeLimit? ageLimit)
