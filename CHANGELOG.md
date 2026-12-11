@@ -11,7 +11,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ## [Unreleased]
 ### Security
 - Harden package cache path handling against path traversal (#99)
-- TBD - to be finalized after review
+- Moved runtime image to gcr.io/distroless/cc-debian13 by digest, fixing libc6 CVE-2026-136270 (#159)
 ### Added
 - Add X-Server response header middleware that appends the server hostname to every HTTP response
 - Enable trimmed publish for the service
