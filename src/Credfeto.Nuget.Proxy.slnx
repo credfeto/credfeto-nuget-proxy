@@ -3,9 +3,11 @@
     <File Path="../CHANGELOG.md" />
     <File Path="../Dockerfile" />
     <File Path="../README.md" />
-    <File Path="CodeAnalysis.ruleset" />
     <File Path="global.json" />
+    <File Path="NativeAot.props" />
+    <File Path="Packaging.props" />
     <File Path="publish" />
+    <File Path="UnitTests.props" />
   </Folder>
   <Project Path="Credfeto.Nuget.Proxy.Extensions/Credfeto.Nuget.Proxy.Extensions.csproj" />
   <Project Path="Credfeto.Nuget.Proxy.Extensions.Tests/Credfeto.Nuget.Proxy.Extensions.Tests.csproj" />
