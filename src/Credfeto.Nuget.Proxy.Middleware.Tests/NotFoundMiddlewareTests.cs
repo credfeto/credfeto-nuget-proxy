@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -34,10 +34,8 @@ public sealed class NotFoundMiddlewareTests : LoggingTestBase
                     app.UseRouting();
                     app.UseMiddleware<NotFoundMiddleware>();
                     app.UseEndpoints(endpoints =>
-                        endpoints.MapGet(
-                            "/ping",
-                            async ctx =>
-                                await ctx.Response.WriteAsync(text: "pong", cancellationToken: ctx.RequestAborted)
+                        endpoints.MapGet("/ping", async ctx =>
+                            await ctx.Response.WriteAsync(text: "pong", cancellationToken: ctx.RequestAborted)
                         )
                     );
                 });
