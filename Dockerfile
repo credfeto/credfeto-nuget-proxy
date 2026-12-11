@@ -1,10 +1,16 @@
-FROM mcr.microsoft.com/dotnet/runtime-deps:11.0-resolute-chiseled@sha256:84a3c075e0dac9556c0f49a46ecc196dba0289e5b29b4b2eb9a655d94495819b
+FROM gcr.io/distroless/cc-debian13@sha256:7d9d37ebbddc10111351360e84442a5589abc1f08e4650936f801fb49eb42b1c
+
+# distroless cc ships no ICU libraries
+ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true
 
 WORKDIR /usr/src/app
 
 # Bundle App and basic config
 COPY Credfeto.Nuget.Proxy.Server .
 COPY appsettings.json .
+
+# Keep the uid/gid used by earlier images so existing volumes stay writable
+USER 1654:1654
 
 # Fail the image build if the binary cannot start in this runtime base
 RUN [ "/usr/src/app/Credfeto.Nuget.Proxy.Server", "--self-test" ]
