@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,6 +12,7 @@ using Credfeto.Nuget.Proxy.Models.Config;
 using FunFair.Test.Common;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Xunit;
 
 namespace Credfeto.Nuget.Proxy.Logic.Tests.Filtering;
@@ -22,6 +24,8 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
     private const string INDEX_URI = REGISTRATION + "/index.json";
     private const string LOW_PAGE_URI = REGISTRATION + "/page/1.0.0/1.1.0.json";
     private const string HIGH_PAGE_URI = REGISTRATION + "/page/2.0.0-beta/2.1.0.json";
+    private const string UNLISTED = "\"listed\":false";
+    private const string DEPRECATED = "\"deprecation\":{\"reasons\":[\"Legacy\"]}";
 
     private static readonly DateTimeOffset Now = new(
         year: 2026,
@@ -40,6 +44,7 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
     private readonly ICurrentTimeSource _currentTimeSource;
     private readonly List<string> _heldBackVersions;
     private readonly IJsonDownloader _jsonDownloader;
+    private readonly List<string> _loggedEvents;
     private readonly ILogger _logger;
 
     public RegistrationIndexFilterTests(ITestOutputHelper output)
@@ -52,6 +57,9 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
 
         // Sort order: call order
         this._heldBackVersions = [];
+
+        // Sort order: call order
+        this._loggedEvents = [];
         this.CaptureHeldBackVersions();
     }
 
@@ -419,8 +427,238 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
         Assert.Equal(expected: FetchedPageOf(uri: LOW_PAGE_URI, lower: "1.0.0", upper: "1.0.0", old), actual: filtered);
     }
 
+    [Theory]
+    [InlineData(UNLISTED)]
+    [InlineData(DEPRECATED)]
+    public async Task FilterIndexAsync_DropsHiddenVersions_WithDefaultSettingsAsync(string status)
+    {
+        string kept = Leaf("1.0.0");
+        string index = Index(
+            InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", kept, LeafWithStatus(version: "1.1.0", status))
+        );
+
+        string? filtered = await this.CreateFilter(new())
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.0.0", kept)), actual: filtered);
+    }
+
+    [Theory]
+    [InlineData("\"listed\":true")]
+    [InlineData("\"listed\":\"false\"")]
+    [InlineData("\"deprecation\":null")]
+    public async Task FilterIndexAsync_KeepsVersionsThatAreListedAndNotDeprecatedAsync(string status)
+    {
+        string index = Index(
+            InlinePageOf(id: "low", lower: "1.0.0", upper: "1.0.0", LeafWithStatus(version: "1.0.0", status))
+        );
+
+        string? filtered = await this.CreateFilter(new())
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: index, actual: filtered);
+    }
+
+    [Theory]
+    [InlineData(UNLISTED)]
+    [InlineData(DEPRECATED)]
+    public async Task FilterIndexAsync_KeepsWalkingDown_WhenTheHighestPageIsHiddenForMaxVersionsAsync(string status)
+    {
+        string index = Index(
+            RemotePage(uri: LOW_PAGE_URI, lower: "1.0.0", upper: "1.1.0", count: 2),
+            RemotePage(uri: HIGH_PAGE_URI, lower: "2.0.0", upper: "2.1.0", count: 2)
+        );
+        this.Upstream(
+            uri: LOW_PAGE_URI,
+            json: FetchedPage(uri: LOW_PAGE_URI, lower: "1.0.0", upper: "1.1.0", "1.0.0", "1.1.0")
+        );
+        this.Upstream(
+            uri: HIGH_PAGE_URI,
+            json: FetchedPageOf(
+                uri: HIGH_PAGE_URI,
+                lower: "2.0.0",
+                upper: "2.1.0",
+                LeafWithStatus(version: "2.0.0", status),
+                LeafWithStatus(version: "2.1.0", status)
+            )
+        );
+
+        string? filtered = await this.CreateFilter(new() { MaxVersions = 1 })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        string expectedPage =
+            $$"""{"@id":"{{LOW_PAGE_URI}}","count":1,"lower":"1.1.0","upper":"1.1.0","items":[{{Leaf("1.1.0")}}]}""";
+        Assert.Equal(expected: Index(expectedPage), actual: filtered);
+    }
+
     [Fact]
-    public async Task GetTooYoungVersionsAsync_ReturnsTooYoungVersions_WithoutBuildMetadataAsync()
+    public async Task FilterIndexAsync_DropsHiddenVersions_AndStillAppliesMinAgeAsync()
+    {
+        string old = AgedLeaf(version: "1.0.0", age: MinAge * 2);
+        string oldUnlisted = LeafWithStatus(version: "1.1.0", UNLISTED);
+        string young = AgedLeaf(version: "1.2.0", age: JustTooYoung);
+        string index = Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.2.0", old, oldUnlisted, young));
+
+        string? filtered = await this.CreateFilter(new() { MinAge = MinAge })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.0.0", old)), actual: filtered);
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_ReturnsNull_AndLogsAWarning_WhenAPageCannotBeDownloadedAsync()
+    {
+        this._logger.IsEnabled(LogLevel.Warning).Returns(true);
+        string index = Index(RemotePage(uri: LOW_PAGE_URI, lower: "1.0.0", upper: "1.1.0", count: 2));
+        this.UpstreamFails(LOW_PAGE_URI);
+
+        string? filtered = await this.CreateFilter(new())
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Null(filtered);
+        Assert.Contains(
+            expected: "RegistrationDataUnavailable",
+            collection: this._loggedEvents,
+            comparer: StringComparer.Ordinal
+        );
+    }
+
+    [Theory]
+    [InlineData(UNLISTED)]
+    [InlineData(DEPRECATED)]
+    public async Task FilterPageAsync_DropsHiddenLeaves_WithDefaultSettingsAsync(string status)
+    {
+        string kept = Leaf("1.0.0");
+        string hidden = LeafWithStatus(version: "1.1.0", status);
+        this.Upstream(
+            uri: INDEX_URI,
+            json: Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", kept, hidden))
+        );
+
+        string? filtered = await this.CreateFilter(new())
+            .FilterPageAsync(
+                pageJson: FetchedPageOf(uri: LOW_PAGE_URI, lower: "1.0.0", upper: "1.1.0", kept, hidden),
+                indexUri: new(INDEX_URI),
+                userAgent: null,
+                cancellationToken: this.CancellationToken()
+            );
+
+        Assert.Equal(
+            expected: FetchedPageOf(uri: LOW_PAGE_URI, lower: "1.0.0", upper: "1.0.0", kept),
+            actual: filtered
+        );
+    }
+
+    [Fact]
+    public async Task FilterPageAsync_ReturnsNull_AndLogsAWarning_WhenTheIndexCannotBeDownloadedAsync()
+    {
+        this._logger.IsEnabled(LogLevel.Warning).Returns(true);
+        this.UpstreamFails(INDEX_URI);
+
+        string? filtered = await this.CreateFilter(new())
+            .FilterPageAsync(
+                pageJson: FetchedPage(uri: LOW_PAGE_URI, lower: "1.0.0", upper: "1.1.0", "1.0.0", "1.1.0"),
+                indexUri: new(INDEX_URI),
+                userAgent: null,
+                cancellationToken: this.CancellationToken()
+            );
+
+        Assert.Null(filtered);
+        Assert.Contains(
+            expected: "RegistrationDataUnavailable",
+            collection: this._loggedEvents,
+            comparer: StringComparer.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task GetHiddenVersionsAsync_ReturnsUnlistedDeprecatedAndTooYoungVersionsAsync()
+    {
+        this.Upstream(
+            uri: INDEX_URI,
+            json: Index(
+                InlinePageOf(
+                    id: "low",
+                    lower: "1.0.0",
+                    upper: "1.3.0",
+                    AgedLeaf(version: "1.0.0", age: MinAge),
+                    LeafWithStatus(version: "1.1.0", UNLISTED),
+                    LeafWithStatus(version: "1.2.0", DEPRECATED),
+                    AgedLeaf(version: "1.3.0", age: JustTooYoung)
+                )
+            )
+        );
+
+        IReadOnlySet<string>? hidden = await this.CreateFilter(new() { MinAge = MinAge })
+            .GetHiddenVersionsAsync(
+                indexUri: new(INDEX_URI),
+                userAgent: null,
+                cancellationToken: this.CancellationToken()
+            );
+
+        Assert.NotNull(hidden);
+
+        // Sort order: ordinal, ascending
+        string[] expected = ["1.1.0", "1.2.0", "1.3.0"];
+        string[] actual = [.. hidden.Order(StringComparer.Ordinal)];
+        Assert.Equal(expected: expected, actual: actual);
+    }
+
+    [Fact]
+    public async Task GetHiddenVersionsAsync_ReturnsUnlistedAndDeprecatedVersions_WhenMinAgeIsNotSetAsync()
+    {
+        this.Upstream(
+            uri: INDEX_URI,
+            json: Index(
+                InlinePageOf(
+                    id: "low",
+                    lower: "1.0.0",
+                    upper: "1.2.0",
+                    AgedLeaf(version: "1.0.0", age: TimeSpan.Zero),
+                    LeafWithStatus(version: "1.1.0", UNLISTED),
+                    LeafWithStatus(version: "1.2.0", DEPRECATED)
+                )
+            )
+        );
+
+        IReadOnlySet<string>? hidden = await this.CreateFilter(new())
+            .GetHiddenVersionsAsync(
+                indexUri: new(INDEX_URI),
+                userAgent: null,
+                cancellationToken: this.CancellationToken()
+            );
+
+        Assert.NotNull(hidden);
+
+        // Sort order: ordinal, ascending
+        string[] expected = ["1.1.0", "1.2.0"];
+        string[] actual = [.. hidden.Order(StringComparer.Ordinal)];
+        Assert.Equal(expected: expected, actual: actual);
+    }
+
+    [Fact]
+    public async Task GetHiddenVersionsAsync_ReturnsNull_AndLogsAWarning_WhenTheIndexCannotBeDownloadedAsync()
+    {
+        this._logger.IsEnabled(LogLevel.Warning).Returns(true);
+        this.UpstreamFails(INDEX_URI);
+
+        IReadOnlySet<string>? hidden = await this.CreateFilter(new())
+            .GetHiddenVersionsAsync(
+                indexUri: new(INDEX_URI),
+                userAgent: null,
+                cancellationToken: this.CancellationToken()
+            );
+
+        Assert.Null(hidden);
+        Assert.Contains(
+            expected: "RegistrationDataUnavailable",
+            collection: this._loggedEvents,
+            comparer: StringComparer.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task GetHiddenVersionsAsync_ReturnsTooYoungVersions_WithoutBuildMetadataAsync()
     {
         this.Upstream(
             uri: INDEX_URI,
@@ -436,55 +674,40 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
             )
         );
 
-        IReadOnlySet<string>? tooYoung = await this.CreateFilter(new() { MinAge = MinAge })
-            .GetTooYoungVersionsAsync(
+        IReadOnlySet<string>? hidden = await this.CreateFilter(new() { MinAge = MinAge })
+            .GetHiddenVersionsAsync(
                 indexUri: new(INDEX_URI),
                 userAgent: null,
                 cancellationToken: this.CancellationToken()
             );
 
-        Assert.NotNull(tooYoung);
+        Assert.NotNull(hidden);
 
         // Sort order: ordinal, ascending
         string[] expected = ["1.1.0", "1.2.0-BETA"];
-        string[] actual = [.. tooYoung.Order(StringComparer.Ordinal)];
+        string[] actual = [.. hidden.Order(StringComparer.Ordinal)];
         Assert.Equal(expected: expected, actual: actual);
         Assert.True(
-            tooYoung.Contains("1.2.0-beta"),
-            userMessage: "Expected the too-young set to match versions case-insensitively"
+            hidden.Contains("1.2.0-beta"),
+            userMessage: "Expected the hidden set to match versions case-insensitively"
         );
-    }
-
-    [Fact]
-    public async Task GetTooYoungVersionsAsync_ReturnsNothing_WithoutDownloading_WhenMinAgeIsNotSetAsync()
-    {
-        IReadOnlySet<string>? tooYoung = await this.CreateFilter(new() { MaxVersions = 1 })
-            .GetTooYoungVersionsAsync(
-                indexUri: new(INDEX_URI),
-                userAgent: null,
-                cancellationToken: this.CancellationToken()
-            );
-
-        Assert.NotNull(tooYoung);
-        Assert.Empty(tooYoung);
-        await this.DidNotDownloadAnythingAsync();
     }
 
     [Theory]
     [InlineData("not json")]
     [InlineData("""{"count":1,"items":[1]}""")]
-    public async Task GetTooYoungVersionsAsync_ReturnsNull_WhenTheIndexCannotBeReadAsync(string index)
+    public async Task GetHiddenVersionsAsync_ReturnsNull_WhenTheIndexCannotBeReadAsync(string index)
     {
         this.Upstream(uri: INDEX_URI, json: index);
 
-        IReadOnlySet<string>? tooYoung = await this.CreateFilter(new() { MinAge = MinAge })
-            .GetTooYoungVersionsAsync(
+        IReadOnlySet<string>? hidden = await this.CreateFilter(new() { MinAge = MinAge })
+            .GetHiddenVersionsAsync(
                 indexUri: new(INDEX_URI),
                 userAgent: null,
                 cancellationToken: this.CancellationToken()
             );
 
-        Assert.Null(tooYoung);
+        Assert.Null(hidden);
     }
 
     private RegistrationIndexFilter CreateFilter(FilteringConfig config)
@@ -517,6 +740,11 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
             )
             .Do(call =>
             {
+                if (call.ArgAt<EventId>(1).Name is { } eventName)
+                {
+                    this._loggedEvents.Add(eventName);
+                }
+
                 if (
                     call.ArgAt<EventId>(1) is not { Name: "VersionHeldBackByAge" }
                     || call.Args()[2] is not IReadOnlyList<KeyValuePair<string, object?>> state
@@ -554,6 +782,17 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
                 cancellationToken: Arg.Any<CancellationToken>()
             )
             .Returns(new JsonResponse(Json: json, ETag: "\"etag\""));
+    }
+
+    private void UpstreamFails(string uri)
+    {
+        this._jsonDownloader.ReadUpstreamAsync(
+                requestUri: new Uri(uri),
+                userAgent: Arg.Any<ProductInfoHeaderValue?>(),
+                useCache: true,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new HttpRequestException("Failed to download"));
     }
 
     private async Task DidNotDownloadAnythingAsync()
@@ -613,6 +852,11 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
     {
         // The unknown property checks that leaf content the proxy does not understand is passed through
         return $$"""{"@id":"{{REGISTRATION}}/{{version}}.json","catalogEntry":{"id":"Example","version":"{{version}}","unknownProperty":[1,2]},"packageContent":"{{UPSTREAM}}/v3-flatcontainer/example/{{version}}/example.{{version}}.nupkg"}""";
+    }
+
+    private static string LeafWithStatus(string version, string status)
+    {
+        return $$$"""{"@id":"{{{REGISTRATION}}}/{{{version}}}.json","catalogEntry":{"id":"Example",{{{status}}},"version":"{{{version}}}"}}""";
     }
 
     private static string AgedLeaf(string version, in TimeSpan age)
