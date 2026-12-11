@@ -36,6 +36,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Build check errors: removed the pre-release ILCompiler pin and the obsolete binder generator
 - Benchmark test now runs in-process so the net11.0 toolchain no longer fails the pre-commit build
 - Duplicate logging EventId for CachedPackage - #139
+- Always hide unlisted and deprecated versions from flat-container and registration version listings
 ### Changed
 - Dependencies - Updated Credfeto.Version.Information.Generator to 1.0.125.1199
 - Dependencies - Updated FunFair.CodeAnalysis to 7.2.0.1978
