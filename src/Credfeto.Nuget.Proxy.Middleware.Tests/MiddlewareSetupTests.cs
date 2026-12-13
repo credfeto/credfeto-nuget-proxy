@@ -1,4 +1,4 @@
-﻿using Credfeto.Date.Interfaces;
+using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
 using Credfeto.Nuget.Proxy.Models.Config;
 using FunFair.Test.Common;

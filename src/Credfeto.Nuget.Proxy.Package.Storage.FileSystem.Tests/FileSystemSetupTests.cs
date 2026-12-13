@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using Credfeto.Nuget.Proxy.Models.Config;
 using Credfeto.Nuget.Proxy.Package.Storage.Interfaces;
 using FunFair.Test.Common;
