@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Logic.Filtering.LoggingExtensions;
+using Credfeto.Nuget.Proxy.Models.Config;
 using Microsoft.Extensions.Logging;
 
 namespace Credfeto.Nuget.Proxy.Logic.Filtering;
@@ -70,7 +71,7 @@ public sealed class RegistrationIndexFilter
         }
 
         IReadOnlySet<string> allowed = this.SelectAllowed(loaded: loaded, ageLimit: ageLimit);
-        this.LogHeldBack(leaves: loaded.SelectMany(page => page.Leaves), ageLimit: ageLimit);
+        this.LogHeldBack(leaves: AllLeaves(loaded), ageLimit: ageLimit);
 
         // Every surviving page carries its leaves inline, so a client reads the whole listing in one request
         JsonNode[] filteredPages =
@@ -151,10 +152,9 @@ public sealed class RegistrationIndexFilter
             return null;
         }
 
-        List<JsonNode> hidden =
-        [
-            .. loaded.SelectMany(page => page.Leaves).Where(leaf => IsHidden(leaf: leaf, ageLimit: ageLimit)),
-        ];
+        HiddenVersionRules rules = this.GetHiddenVersionRules(loaded: loaded, ageLimit: ageLimit);
+
+        List<JsonNode> hidden = [.. AllLeaves(loaded).Where(leaf => this.IsHidden(leaf: leaf, rules: rules))];
 
         this.LogHeldBack(leaves: hidden, ageLimit: ageLimit);
 
@@ -208,12 +208,50 @@ public sealed class RegistrationIndexFilter
 
     private IReadOnlySet<string> SelectAllowed(IReadOnlyList<LoadedRegistrationPage> loaded, AgeLimit? ageLimit)
     {
-        return this._filter.SelectAllowed(EligibleVersions(leaves: loaded.SelectMany(page => page.Leaves), ageLimit));
+        HiddenVersionRules rules = this.GetHiddenVersionRules(loaded: loaded, ageLimit: ageLimit);
+
+        return this._filter.SelectAllowed(this.EligibleVersions(leaves: AllLeaves(loaded), rules: rules));
     }
 
-    private static IEnumerable<string> EligibleVersions(IEnumerable<JsonNode> leaves, AgeLimit? ageLimit)
+    private static IEnumerable<JsonNode> AllLeaves(IReadOnlyList<LoadedRegistrationPage> loaded)
     {
-        return leaves.Where(leaf => !IsHidden(leaf: leaf, ageLimit: ageLimit)).Select(GetLeafVersion).OfType<string>();
+        return loaded.SelectMany(page => page.Leaves);
+    }
+
+    private HiddenVersionRules GetHiddenVersionRules(IReadOnlyList<LoadedRegistrationPage> loaded, AgeLimit? ageLimit)
+    {
+        return new(
+            AgeLimit: ageLimit,
+            NewestSafeStable: this.NewestSafeStable(leaves: AllLeaves(loaded), ageLimit: ageLimit, current: null)
+        );
+    }
+
+    private IEnumerable<string> EligibleVersions(IEnumerable<JsonNode> leaves, HiddenVersionRules rules)
+    {
+        return leaves.Where(leaf => !this.IsHidden(leaf: leaf, rules: rules)).Select(GetLeafVersion).OfType<string>();
+    }
+
+    private string? NewestSafeStable(IEnumerable<JsonNode> leaves, AgeLimit? ageLimit, string? current)
+    {
+        if (!this._filter.HideVulnerable)
+        {
+            return null;
+        }
+
+        // A vulnerable version is only hidden in favour of a version a client can actually restore instead, so the
+        // replacement must itself be served: listed, not deprecated, old enough and not a pre-release
+        string? newest = leaves
+            .Where(leaf =>
+                !IsUnavailable(GetCatalogEntry(leaf))
+                && !IsTooYoung(leaf: leaf, ageLimit: ageLimit)
+                && !this.IsVulnerable(leaf)
+            )
+            .Select(GetLeafVersion)
+            .OfType<string>()
+            .Where(version => !PackageVersionComparer.IsPreRelease(version))
+            .Max(PackageVersionComparer.Instance);
+
+        return current is null || PackageVersionComparer.Instance.Compare(x: newest, y: current) > 0 ? newest : current;
     }
 
     private async ValueTask<IReadOnlyList<LoadedRegistrationPage>?> LoadPagesAsync(
@@ -232,11 +270,13 @@ public sealed class RegistrationIndexFilter
 
         List<LoadedRegistrationPage> loaded = [];
         int candidates = 0;
+        string? newestSafeStable = null;
 
         // Pages are in ascending version order, so walking down from the highest page can stop once enough
         // candidates are found: no lower page can hold a version that would make the cut. Hidden versions
-        // (unlisted, deprecated or too young to serve) are not candidates, so a page of only those does not stop
-        // the walk.
+        // (unlisted, deprecated, too young to serve or vulnerable with a newer safe version) are not candidates, so
+        // a page of only those does not stop the walk. Every version newer than a page's leaves is on that page or
+        // one already walked, so the newest safe version seen so far is enough to judge that page's leaves.
         for (int index = pageObjects.Count - 1; index >= 0 && !this._filter.HasEnough(candidates); --index)
         {
             JsonObject page = pageObjects[index];
@@ -252,7 +292,9 @@ public sealed class RegistrationIndexFilter
             }
 
             List<JsonNode> detached = VersionListingJson.Detach(leaves);
-            candidates += EligibleVersions(leaves: detached, ageLimit: ageLimit).Count(this._filter.IsCandidate);
+            newestSafeStable = this.NewestSafeStable(leaves: detached, ageLimit: ageLimit, current: newestSafeStable);
+            HiddenVersionRules rules = new(AgeLimit: ageLimit, NewestSafeStable: newestSafeStable);
+            candidates += this.EligibleVersions(leaves: detached, rules: rules).Count(this._filter.IsCandidate);
             loaded.Add(new(Page: page, Leaves: detached));
         }
 
@@ -406,9 +448,63 @@ public sealed class RegistrationIndexFilter
         return version is null || allowed.Contains(version);
     }
 
-    private static bool IsHidden(JsonNode leaf, AgeLimit? ageLimit)
+    private bool IsHidden(JsonNode leaf, in HiddenVersionRules rules)
     {
-        return IsUnavailable(GetCatalogEntry(leaf)) || IsTooYoung(leaf: leaf, ageLimit: ageLimit);
+        return IsUnavailable(GetCatalogEntry(leaf))
+            || IsTooYoung(leaf: leaf, ageLimit: rules.AgeLimit)
+            || this.IsSuperseded(leaf: leaf, newestSafeStable: rules.NewestSafeStable);
+    }
+
+    private bool IsSuperseded(JsonNode leaf, string? newestSafeStable)
+    {
+        if (newestSafeStable is null)
+        {
+            return false;
+        }
+
+        string? version = GetLeafVersion(leaf);
+
+        // Only a newer safe version replaces a vulnerable one, so the newest vulnerable versions stay listed when
+        // nothing safe follows them and a listing is never emptied by this rule
+        return version is not null
+            && PackageVersionComparer.Instance.Compare(x: newestSafeStable, y: version) > 0
+            && this.IsVulnerable(leaf);
+    }
+
+    private bool IsVulnerable(JsonNode leaf)
+    {
+        // A missing or unreadable vulnerabilities list means no known advisory, so the version is left listed
+        return GetCatalogEntry(leaf)?["vulnerabilities"] is JsonArray advisories
+            && advisories.Any(advisory =>
+                GetSeverity(advisory) is { } severity && this._filter.IsHiddenSeverity(severity)
+            );
+    }
+
+    private static VulnerabilitySeverity? GetSeverity(JsonNode? advisory)
+    {
+        int? code = advisory is JsonObject advisoryObject ? ReadSeverityCode(advisoryObject["severity"]) : null;
+
+        return code is not null && Enum.IsDefined((VulnerabilitySeverity)code.Value)
+            ? (VulnerabilitySeverity)code.Value
+            : null;
+    }
+
+    private static int? ReadSeverityCode(JsonNode? severity)
+    {
+        if (severity is not JsonValue value)
+        {
+            return null;
+        }
+
+        // nuget.org sends the severity code as a string, but a numeric code is read the same way
+        if (value.TryGetValue(out string? text))
+        {
+            return int.TryParse(s: text, style: NumberStyles.None, provider: CultureInfo.InvariantCulture, out int code)
+                ? code
+                : null;
+        }
+
+        return value.TryGetValue(out int number) ? number : null;
     }
 
     private static bool IsUnavailable(JsonObject? catalogEntry)

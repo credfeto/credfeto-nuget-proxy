@@ -710,6 +710,314 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
         Assert.Null(hidden);
     }
 
+    [Fact]
+    public async Task FilterIndexAsync_HidesVulnerableVersions_WhenANewerSafeVersionExistsAsync()
+    {
+        string safe = Leaf("1.1.0");
+        string index = Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", VulnerableLeaf("1.0.0"), safe));
+
+        string? filtered = await this.CreateFilter(new() { HideVulnerable = true })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: Index(InlinePageOf(id: "low", lower: "1.1.0", upper: "1.1.0", safe)), actual: filtered);
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_KeepsTheNewestVulnerableVersion_WhenOnlyOlderSafeVersionsExistAsync()
+    {
+        string index = Index(
+            InlinePageOf(
+                id: "low",
+                lower: "1.0.0",
+                upper: "1.2.0",
+                VulnerableLeaf("1.0.0"),
+                Leaf("1.1.0"),
+                VulnerableLeaf("1.2.0")
+            )
+        );
+
+        string? filtered = await this.CreateFilter(new() { HideVulnerable = true })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(
+            expected: Index(
+                InlinePageOf(id: "low", lower: "1.1.0", upper: "1.2.0", Leaf("1.1.0"), VulnerableLeaf("1.2.0"))
+            ),
+            actual: filtered
+        );
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_KeepsEveryVersion_WhenEveryVersionIsVulnerableAsync()
+    {
+        string index = Index(
+            InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", VulnerableLeaf("1.0.0"), VulnerableLeaf("1.1.0"))
+        );
+
+        string? filtered = await this.CreateFilter(new() { HideVulnerable = true })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: index, actual: filtered);
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_KeepsVulnerableVersions_WhenHideVulnerableIsOffAsync()
+    {
+        string index = Index(
+            InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", VulnerableLeaf("1.0.0"), Leaf("1.1.0"))
+        );
+
+        string? filtered = await this.CreateFilter(new())
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: index, actual: filtered);
+    }
+
+    [Theory]
+    [InlineData("""{"severity":"0"}""", VulnerabilitySeverity.Low)]
+    [InlineData("""{"severity":"1"}""", VulnerabilitySeverity.Moderate)]
+    [InlineData("""{"severity":"3"}""", VulnerabilitySeverity.High)]
+    [InlineData("""{"severity":"3"}""", VulnerabilitySeverity.Critical)]
+    [InlineData("""{"severity":2}""", VulnerabilitySeverity.High)]
+    [InlineData("""{"severity":"0"},{"severity":"3"}""", VulnerabilitySeverity.Critical)]
+    [InlineData("""{"severity":"x"},{"severity":"2"}""", VulnerabilitySeverity.Low)]
+    public async Task FilterIndexAsync_HidesVulnerableVersions_WhenAnAdvisoryMeetsTheMinimumSeverityAsync(
+        string advisories,
+        VulnerabilitySeverity minimum
+    )
+    {
+        string safe = Leaf("1.1.0");
+        string vulnerable = LeafWithStatus(version: "1.0.0", Vulnerabilities(advisories));
+        string index = Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", vulnerable, safe));
+
+        string? filtered = await this.CreateFilter(new() { HideVulnerable = true, MinVulnerabilitySeverity = minimum })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: Index(InlinePageOf(id: "low", lower: "1.1.0", upper: "1.1.0", safe)), actual: filtered);
+    }
+
+    [Theory]
+    [InlineData("""{"severity":"0"}""", VulnerabilitySeverity.Moderate)]
+    [InlineData("""{"severity":"1"}""", VulnerabilitySeverity.High)]
+    [InlineData("""{"severity":"2"}""", VulnerabilitySeverity.Critical)]
+    [InlineData("""{"severity":1}""", VulnerabilitySeverity.High)]
+    [InlineData("""{"severity":"0"},{"severity":"1"}""", VulnerabilitySeverity.High)]
+    [InlineData("""{"severity":"4"}""", VulnerabilitySeverity.Low)]
+    [InlineData("""{"severity":4}""", VulnerabilitySeverity.Low)]
+    [InlineData("""{"severity":"-1"}""", VulnerabilitySeverity.Low)]
+    [InlineData("""{"severity":-1}""", VulnerabilitySeverity.Low)]
+    [InlineData("""{"severity":" 1"}""", VulnerabilitySeverity.Low)]
+    [InlineData("""{"severity":"High"}""", VulnerabilitySeverity.Low)]
+    [InlineData("""{"severity":1.5}""", VulnerabilitySeverity.Low)]
+    [InlineData("""{"severity":true}""", VulnerabilitySeverity.Low)]
+    [InlineData("""{"severity":null}""", VulnerabilitySeverity.Low)]
+    [InlineData("""{"severity":{}}""", VulnerabilitySeverity.Low)]
+    [InlineData("""{"advisoryUrl":"https://example.com/advisory"}""", VulnerabilitySeverity.Low)]
+    [InlineData("\"2\"", VulnerabilitySeverity.Low)]
+    [InlineData("", VulnerabilitySeverity.Low)]
+    public async Task FilterIndexAsync_KeepsVersions_WhenNoAdvisoryMeetsTheMinimumSeverityAsync(
+        string advisories,
+        VulnerabilitySeverity minimum
+    )
+    {
+        string vulnerable = LeafWithStatus(version: "1.0.0", Vulnerabilities(advisories));
+        string index = Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", vulnerable, Leaf("1.1.0")));
+
+        string? filtered = await this.CreateFilter(new() { HideVulnerable = true, MinVulnerabilitySeverity = minimum })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: index, actual: filtered);
+    }
+
+    [Theory]
+    [InlineData("\"vulnerabilities\":{\"severity\":\"2\"}")]
+    [InlineData("\"vulnerabilities\":null")]
+    public async Task FilterIndexAsync_KeepsVersions_WhenTheVulnerabilitiesAreNotAListAsync(string status)
+    {
+        string index = Index(
+            InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", LeafWithStatus("1.0.0", status), Leaf("1.1.0"))
+        );
+
+        string? filtered = await this.CreateFilter(new() { HideVulnerable = true })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: index, actual: filtered);
+    }
+
+    [Theory]
+    [InlineData(UNLISTED)]
+    [InlineData(DEPRECATED)]
+    public async Task FilterIndexAsync_KeepsVulnerableVersions_WhenTheNewerSafeVersionIsHiddenAsync(string status)
+    {
+        string vulnerable = VulnerableLeaf("1.0.0");
+        string index = Index(
+            InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", vulnerable, LeafWithStatus("1.1.0", status))
+        );
+
+        string? filtered = await this.CreateFilter(new() { HideVulnerable = true })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(
+            expected: Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.0.0", vulnerable)),
+            actual: filtered
+        );
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_KeepsVulnerableVersions_WhenTheNewerSafeVersionIsTooYoungAsync()
+    {
+        string vulnerable = VulnerableLeaf("1.0.0");
+        string index = Index(
+            InlinePageOf(
+                id: "low",
+                lower: "1.0.0",
+                upper: "1.1.0",
+                vulnerable,
+                AgedLeaf(version: "1.1.0", age: JustTooYoung)
+            )
+        );
+
+        string? filtered = await this.CreateFilter(new() { HideVulnerable = true, MinAge = MinAge })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(
+            expected: Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.0.0", vulnerable)),
+            actual: filtered
+        );
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_HidesVulnerableVersions_WhenTheNewerSafeVersionIsOldEnoughAsync()
+    {
+        string safe = AgedLeaf(version: "1.1.0", age: MinAge);
+        string index = Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", VulnerableLeaf("1.0.0"), safe));
+
+        string? filtered = await this.CreateFilter(new() { HideVulnerable = true, MinAge = MinAge })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: Index(InlinePageOf(id: "low", lower: "1.1.0", upper: "1.1.0", safe)), actual: filtered);
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_KeepsVulnerableVersions_WhenTheNewerSafeVersionIsAPreReleaseAsync()
+    {
+        string index = Index(
+            InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0-beta", VulnerableLeaf("1.0.0"), Leaf("1.1.0-beta"))
+        );
+
+        string? filtered = await this.CreateFilter(new() { HideVulnerable = true })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: index, actual: filtered);
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_HidesVulnerablePreReleases_WhenANewerSafeStableVersionExistsAsync()
+    {
+        string safe = Leaf("1.0.0");
+        string index = Index(
+            InlinePageOf(id: "low", lower: "1.0.0-beta", upper: "1.0.0", VulnerableLeaf("1.0.0-beta"), safe)
+        );
+
+        string? filtered = await this.CreateFilter(new() { HideVulnerable = true })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.0.0", safe)), actual: filtered);
+    }
+
+    [Fact]
+    public async Task FilterIndexAsync_KeepsWalkingDown_WhenAPageIsHiddenAsVulnerableForMaxVersionsAsync()
+    {
+        string oldest = Leaf("0.9.0");
+        string newest = Leaf("2.1.0");
+        string index = Index(
+            InlinePageOf(id: "low", lower: "0.9.0", upper: "0.9.0", oldest),
+            RemotePage(uri: LOW_PAGE_URI, lower: "1.0.0", upper: "1.1.0", count: 2),
+            RemotePage(uri: HIGH_PAGE_URI, lower: "2.0.0", upper: "2.1.0", count: 2)
+        );
+        this.Upstream(
+            uri: LOW_PAGE_URI,
+            json: FetchedPageOf(
+                uri: LOW_PAGE_URI,
+                lower: "1.0.0",
+                upper: "1.1.0",
+                VulnerableLeaf("1.0.0"),
+                VulnerableLeaf("1.1.0")
+            )
+        );
+        this.Upstream(
+            uri: HIGH_PAGE_URI,
+            json: FetchedPageOf(uri: HIGH_PAGE_URI, lower: "2.0.0", upper: "2.1.0", VulnerableLeaf("2.0.0"), newest)
+        );
+
+        string? filtered = await this.CreateFilter(new() { HideVulnerable = true, MaxVersions = 2 })
+            .FilterIndexAsync(indexJson: index, userAgent: null, cancellationToken: this.CancellationToken());
+
+        string highPage =
+            $$"""{"@id":"{{HIGH_PAGE_URI}}","count":1,"lower":"2.1.0","upper":"2.1.0","items":[{{newest}}]}""";
+        Assert.Equal(
+            expected: Index(InlinePageOf(id: "low", lower: "0.9.0", upper: "0.9.0", oldest), highPage),
+            actual: filtered
+        );
+    }
+
+    [Fact]
+    public async Task FilterPageAsync_HidesVulnerableLeaves_WhenANewerSafeVersionExistsAsync()
+    {
+        string vulnerable = VulnerableLeaf("1.0.0");
+        string safe = Leaf("1.1.0");
+        this.Upstream(
+            uri: INDEX_URI,
+            json: Index(InlinePageOf(id: "low", lower: "1.0.0", upper: "1.1.0", vulnerable, safe))
+        );
+
+        string? filtered = await this.CreateFilter(new() { HideVulnerable = true })
+            .FilterPageAsync(
+                pageJson: FetchedPageOf(uri: LOW_PAGE_URI, lower: "1.0.0", upper: "1.1.0", vulnerable, safe),
+                indexUri: new(INDEX_URI),
+                userAgent: null,
+                cancellationToken: this.CancellationToken()
+            );
+
+        Assert.Equal(
+            expected: FetchedPageOf(uri: LOW_PAGE_URI, lower: "1.1.0", upper: "1.1.0", safe),
+            actual: filtered
+        );
+    }
+
+    [Fact]
+    public async Task GetHiddenVersionsAsync_ReturnsVulnerableVersionsWithANewerSafeVersionAsync()
+    {
+        this.Upstream(
+            uri: INDEX_URI,
+            json: Index(
+                InlinePageOf(
+                    id: "low",
+                    lower: "1.0.0",
+                    upper: "1.3.0",
+                    VulnerableLeaf("1.0.0"),
+                    VulnerableLeaf("1.1.0"),
+                    Leaf("1.2.0"),
+                    VulnerableLeaf("1.3.0")
+                )
+            )
+        );
+
+        IReadOnlySet<string>? hidden = await this.CreateFilter(new() { HideVulnerable = true })
+            .GetHiddenVersionsAsync(
+                indexUri: new(INDEX_URI),
+                userAgent: null,
+                cancellationToken: this.CancellationToken()
+            );
+
+        Assert.NotNull(hidden);
+
+        // Sort order: ordinal, ascending
+        string[] expected = ["1.0.0", "1.1.0"];
+        string[] actual = [.. hidden.Order(StringComparer.Ordinal)];
+        Assert.Equal(expected: expected, actual: actual);
+    }
+
     private RegistrationIndexFilter CreateFilter(FilteringConfig config)
     {
         return new(
@@ -857,6 +1165,16 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
     private static string LeafWithStatus(string version, string status)
     {
         return $$$"""{"@id":"{{{REGISTRATION}}}/{{{version}}}.json","catalogEntry":{"id":"Example",{{{status}}},"version":"{{{version}}}"}}""";
+    }
+
+    private static string VulnerableLeaf(string version)
+    {
+        return LeafWithStatus(version: version, Vulnerabilities("""{"severity":"2"}"""));
+    }
+
+    private static string Vulnerabilities(string advisories)
+    {
+        return "\"vulnerabilities\":[" + advisories + "]";
     }
 
     private static string AgedLeaf(string version, in TimeSpan age)
