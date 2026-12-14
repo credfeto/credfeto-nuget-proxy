@@ -1,4 +1,4 @@
-FROM gcr.io/distroless/cc-debian13@sha256:7d9d37ebbddc10111351360e84442a5589abc1f08e4650936f801fb49eb42b1c
+FROM gcr.io/distroless/cc-debian13@sha256:d3060f1f46d2e4b2e11b5dfc1244df4402ec9f3e3cc2ecca5eae6bd1ee76890a
 
 # distroless cc ships no ICU libraries
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true
