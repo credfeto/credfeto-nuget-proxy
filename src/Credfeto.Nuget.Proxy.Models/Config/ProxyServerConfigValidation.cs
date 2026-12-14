@@ -18,7 +18,7 @@ public static class ProxyServerConfigValidation
 
     public static bool PublicUrlIsAbsolute(ProxyServerConfig config)
     {
-        return IsAbsoluteUri(config.PublicUrl);
+        return IsAbsoluteHttpUri(config.PublicUrl);
     }
 
     public static bool MaxVersionsIsNotNegative(ProxyServerConfig config)
@@ -38,7 +38,7 @@ public static class ProxyServerConfigValidation
 
     public static bool IsPlaceholderPublicUrl(ProxyServerConfig config)
     {
-        return StringComparer.Ordinal.Equals(x: config.PublicUrl, y: PlaceholderPublicUrl);
+        return config.PublicUrl == new Uri(PlaceholderPublicUrl);
     }
 
     private static bool IsValidMinAgeExemptEntry(string? entry)
@@ -57,6 +57,12 @@ public static class ProxyServerConfigValidation
     private static bool IsAbsoluteUri(string value)
     {
         return Uri.TryCreate(uriString: value, uriKind: UriKind.Absolute, out Uri? uri) && IsHttpScheme(uri);
+    }
+
+    private static bool IsAbsoluteHttpUri(Uri uri)
+    {
+        // Scheme throws for a relative Uri, so IsAbsoluteUri must be checked first
+        return uri.IsAbsoluteUri && IsHttpScheme(uri);
     }
 
     private static bool IsHttpScheme(Uri uri)

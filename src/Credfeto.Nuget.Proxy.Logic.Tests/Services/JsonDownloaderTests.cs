@@ -21,7 +21,7 @@ public sealed class JsonDownloaderTests : LoggingTestBase
     private static readonly ProxyServerConfig Config = new()
     {
         UpstreamUrls = ["https://api.nuget.org"],
-        PublicUrl = "https://nuget.example.org",
+        PublicUrl = new("https://nuget.example.org"),
     };
 
     private static readonly Uri RequestUri = new("https://api.nuget.org/v3/index.json");

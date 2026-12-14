@@ -19,7 +19,7 @@ public sealed class PackageDownloaderTests : LoggingTestBase
     private static readonly ProxyServerConfig Config = new()
     {
         UpstreamUrls = ["https://api.nuget.org"],
-        PublicUrl = "https://nuget.example.org",
+        PublicUrl = new("https://nuget.example.org"),
     };
 
     public PackageDownloaderTests(ITestOutputHelper output)

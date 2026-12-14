@@ -88,7 +88,11 @@ public sealed class ProxyServerConfigValidationTests : LoggingTestBase
     [InlineData("https://nuget.example.org")]
     public static void PublicUrlIsAbsolute_IsTrue_WhenPublicUrlIsHttpOrHttps(string publicUrl)
     {
-        ProxyServerConfig config = new() { UpstreamUrls = [VALID_UPSTREAM], PublicUrl = publicUrl };
+        ProxyServerConfig config = new()
+        {
+            UpstreamUrls = [VALID_UPSTREAM],
+            PublicUrl = new(uriString: publicUrl, uriKind: UriKind.RelativeOrAbsolute),
+        };
 
         Assert.True(
             ProxyServerConfigValidation.PublicUrlIsAbsolute(config),
@@ -103,7 +107,11 @@ public sealed class ProxyServerConfigValidationTests : LoggingTestBase
     [InlineData("/nuget")]
     public static void PublicUrlIsAbsolute_IsFalse_WhenPublicUrlIsNotHttpOrHttps(string publicUrl)
     {
-        ProxyServerConfig config = new() { UpstreamUrls = [VALID_UPSTREAM], PublicUrl = publicUrl };
+        ProxyServerConfig config = new()
+        {
+            UpstreamUrls = [VALID_UPSTREAM],
+            PublicUrl = new(uriString: publicUrl, uriKind: UriKind.RelativeOrAbsolute),
+        };
 
         Assert.False(
             ProxyServerConfigValidation.PublicUrlIsAbsolute(config),
@@ -114,7 +122,11 @@ public sealed class ProxyServerConfigValidationTests : LoggingTestBase
     [Fact]
     public void PublicUrlIsAbsolute_IsFalse_WhenPublicUrlIsMalformed()
     {
-        ProxyServerConfig config = new() { UpstreamUrls = [VALID_UPSTREAM], PublicUrl = "not-a-url" };
+        ProxyServerConfig config = new()
+        {
+            UpstreamUrls = [VALID_UPSTREAM],
+            PublicUrl = new(uriString: "not-a-url", uriKind: UriKind.RelativeOrAbsolute),
+        };
 
         Assert.False(
             ProxyServerConfigValidation.PublicUrlIsAbsolute(config),
@@ -125,7 +137,7 @@ public sealed class ProxyServerConfigValidationTests : LoggingTestBase
     [Fact]
     public void AllRulesPass_WhenConfigIsValid()
     {
-        ProxyServerConfig config = new() { UpstreamUrls = [VALID_UPSTREAM], PublicUrl = VALID_PUBLIC_URL };
+        ProxyServerConfig config = new() { UpstreamUrls = [VALID_UPSTREAM], PublicUrl = new(VALID_PUBLIC_URL) };
 
         Assert.True(
             ProxyServerConfigValidation.HasUpstreamUrls(config),
@@ -191,6 +203,17 @@ public sealed class ProxyServerConfigValidationTests : LoggingTestBase
         Assert.True(
             ProxyServerConfigValidation.IsPlaceholderPublicUrl(config),
             userMessage: "Expected the default public URL to be treated as the placeholder"
+        );
+    }
+
+    [Fact]
+    public void IsPlaceholderPublicUrl_IsTrue_WhenPlaceholderHasTrailingSlash()
+    {
+        ProxyServerConfig config = new() { PublicUrl = new("https://example.com/") };
+
+        Assert.True(
+            ProxyServerConfigValidation.IsPlaceholderPublicUrl(config),
+            userMessage: "Expected the placeholder with a trailing slash to be treated as the placeholder"
         );
     }
 }

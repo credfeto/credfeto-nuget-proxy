@@ -400,7 +400,7 @@ public abstract class JsonIndexTransformerBase
 
     private string CleanPublicUri()
     {
-        return new Uri(this.Config.PublicUrl).CleanUri();
+        return this.Config.PublicUrl.CleanUri();
     }
 
     private int GetJsonCacheMaxAge(string path)

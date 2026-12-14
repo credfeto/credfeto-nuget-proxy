@@ -110,7 +110,7 @@ public sealed class ApiNugetOrgJsonIndexTransformer : JsonIndexTransformerBase, 
             if (resource.Id.StartsWith(cleanedUpstreamUrl, comparisonType: StringComparison.OrdinalIgnoreCase))
             {
                 return new(
-                    new Uri(this.Config.PublicUrl).CleanUri() + resource.Id[cleanedUpstreamUrl.Length..],
+                    this.Config.PublicUrl.CleanUri() + resource.Id[cleanedUpstreamUrl.Length..],
                     type: resource.Type,
                     comment: resource.Comment
                 );

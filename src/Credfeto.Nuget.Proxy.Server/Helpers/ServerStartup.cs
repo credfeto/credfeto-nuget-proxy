@@ -95,7 +95,7 @@ internal static class ServerStartup
 
         if (ProxyServerConfigValidation.IsPlaceholderPublicUrl(config))
         {
-            app.Logger.PlaceholderPublicUrl(config.PublicUrl);
+            app.Logger.PlaceholderPublicUrl(config.PublicUrl.OriginalString);
         }
     }
 

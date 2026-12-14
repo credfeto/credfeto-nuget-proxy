@@ -1,3 +1,4 @@
+using System;
 using Credfeto.Nuget.Proxy.Models.Config;
 using FunFair.Test.Common;
 using Xunit;
@@ -15,7 +16,7 @@ public sealed class ProxyServerConfigTests : LoggingTestBase
         ProxyServerConfig config = new();
 
         Assert.Empty(config.UpstreamUrls);
-        Assert.Equal(expected: "https://example.com", actual: config.PublicUrl);
+        Assert.Equal(expected: new Uri("https://example.com"), actual: config.PublicUrl);
         Assert.Equal(expected: "/data/.json", actual: config.Metadata);
         Assert.Equal(expected: "/data/packages", actual: config.Packages);
         Assert.Equal(expected: 60, actual: config.JsonMaxAgeSeconds);

@@ -17,7 +17,7 @@ public sealed class StandardJsonIndexTransformerTests : LoggingTestBase
     private static readonly ProxyServerConfig Config = new()
     {
         UpstreamUrls = ["https://api.nuget.org"],
-        PublicUrl = "https://nuget.example.org",
+        PublicUrl = new("https://nuget.example.org"),
         JsonMaxAgeSeconds = 60,
     };
 
@@ -180,7 +180,7 @@ public sealed class StandardJsonIndexTransformerTests : LoggingTestBase
         ProxyServerConfig configWithEmpty = new()
         {
             UpstreamUrls = ["https://api.nuget.org", "  "],
-            PublicUrl = "https://nuget.example.org",
+            PublicUrl = new("https://nuget.example.org"),
             JsonMaxAgeSeconds = 60,
         };
 

@@ -49,7 +49,7 @@ public class NupkgSourceDownloadBenchmark
         ProxyServerConfig config = new()
         {
             UpstreamUrls = ["https://upstream.example.org"],
-            PublicUrl = "https://nuget.example.org",
+            PublicUrl = new("https://nuget.example.org"),
             Packages = this._tempDir,
         };
 
