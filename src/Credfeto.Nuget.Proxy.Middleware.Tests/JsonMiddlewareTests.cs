@@ -28,7 +28,7 @@ public sealed class JsonMiddlewareTests : LoggingTestBase
     private static readonly ProxyServerConfig Config = new()
     {
         UpstreamUrls = [],
-        PublicUrl = "https://nuget.example.org",
+        PublicUrl = new("https://nuget.example.org"),
         JsonMaxAgeSeconds = 60,
     };
 

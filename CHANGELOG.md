@@ -56,6 +56,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Restricted Credfeto.Nuget.Proxy.Server RuntimeIdentifiers to linux-x64 only - #142
 - Docker - Pin runtime-deps base image to 11.0-resolute-chiseled by digest
 - SDK - Updated DotNet SDK to 11.0.101
+- ProxyServerConfig.PublicUrl is now a Uri, removing the suppressed CA1056 finding (#166)
 ### Deprecated
 ### Removed
 - Serilog.Enrichers.Demystifier as Ben.Demystifier is incompatible with Native AOT

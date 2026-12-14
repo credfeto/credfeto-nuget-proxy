@@ -21,7 +21,7 @@ public sealed class NupkgSourceTests : LoggingFolderCleanupTestBase
     private static readonly ProxyServerConfig Config = new()
     {
         UpstreamUrls = ["https://api.nuget.org"],
-        PublicUrl = "https://nuget.example.org",
+        PublicUrl = new("https://nuget.example.org"),
     };
 
     private readonly IPackageDownloader _packageDownloader;

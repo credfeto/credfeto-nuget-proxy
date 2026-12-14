@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Credfeto.Nuget.Proxy.Models.Config;
 
@@ -11,7 +10,7 @@ public sealed class ProxyServerConfig
     public ProxyServerConfig()
     {
         this.UpstreamUrls = [];
-        this.PublicUrl = ProxyServerConfigValidation.PlaceholderPublicUrl;
+        this.PublicUrl = new(ProxyServerConfigValidation.PlaceholderPublicUrl);
         this.Metadata = "/data/.json";
         this.Packages = "/data/packages";
         this.JsonMaxAgeSeconds = 60;
@@ -20,12 +19,7 @@ public sealed class ProxyServerConfig
 
     public List<string> UpstreamUrls { get; set; }
 
-    [SuppressMessage(
-        category: "Microsoft.Design",
-        checkId: "CA1056: Should ne a uri",
-        Justification = "Not for config"
-    )]
-    public string PublicUrl { get; set; }
+    public Uri PublicUrl { get; set; }
 
     public string Metadata { get; set; }
 

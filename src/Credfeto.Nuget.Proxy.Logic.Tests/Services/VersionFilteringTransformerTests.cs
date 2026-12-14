@@ -760,7 +760,7 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
             {
                 // Sort order: priority, first upstream is used
                 UpstreamUrls = [UPSTREAM],
-                PublicUrl = PUBLIC,
+                PublicUrl = new(PUBLIC),
                 JsonMaxAgeSeconds = 60,
                 Filtering = filtering,
             }

@@ -21,7 +21,7 @@ public sealed class FileSystemPackageStorageTests : LoggingFolderCleanupTestBase
         ProxyServerConfig config = new()
         {
             UpstreamUrls = ["https://upstream.example.org"],
-            PublicUrl = "https://nuget.example.org",
+            PublicUrl = new("https://nuget.example.org"),
             Packages = this.TempFolder,
             JsonMaxAgeSeconds = 60,
         };
@@ -179,7 +179,7 @@ public sealed class FileSystemPackageStorageTests : LoggingFolderCleanupTestBase
         ProxyServerConfig config = new()
         {
             UpstreamUrls = ["https://upstream.example.org"],
-            PublicUrl = "https://nuget.example.org",
+            PublicUrl = new("https://nuget.example.org"),
             Packages = conflictPath,
             JsonMaxAgeSeconds = 60,
         };
@@ -200,7 +200,7 @@ public sealed class FileSystemPackageStorageTests : LoggingFolderCleanupTestBase
         ProxyServerConfig config = new()
         {
             UpstreamUrls = ["https://upstream.example.org"],
-            PublicUrl = "https://nuget.example.org",
+            PublicUrl = new("https://nuget.example.org"),
             Packages = newSubDir,
             JsonMaxAgeSeconds = 60,
         };
@@ -411,7 +411,7 @@ public sealed class FileSystemPackageStorageTests : LoggingFolderCleanupTestBase
         ProxyServerConfig config = new()
         {
             UpstreamUrls = ["https://upstream.example.org"],
-            PublicUrl = "https://nuget.example.org",
+            PublicUrl = new("https://nuget.example.org"),
             Packages = basePath,
             JsonMaxAgeSeconds = 60,
         };
