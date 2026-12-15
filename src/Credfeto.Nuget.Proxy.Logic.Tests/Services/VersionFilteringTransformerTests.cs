@@ -84,6 +84,7 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
     {
         this._jsonDownloader = GetSubstitute<IJsonDownloader>();
         this._statsRecorder = GetSubstitute<IStatsRecorder>();
+        this._statsRecorder.Enabled.Returns(true);
         this._currentTimeSource = GetSubstitute<ICurrentTimeSource>();
         this._currentTimeSource.UtcNow().Returns(Now);
     }
@@ -135,6 +136,23 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
         );
         Assert.NotEqual(expected: UPSTREAM_ETAG, actual: result.Value.ETag, comparer: StringComparer.Ordinal);
         this._statsRecorder.Received(1).RecordFiltered(packageId: "example", versionsRemoved: 1);
+    }
+
+    [Fact]
+    public async Task GetFromUpstreamAsync_StillFiltersButRecordsNothing_WhenStatsAreDisabledAsync()
+    {
+        this._statsRecorder.Enabled.Returns(false);
+        this.Upstream(
+            path: INDEX_PATH,
+            json: AgedIndex(AgedLeaf(version: "1.0.0", age: MinAge), StatusLeaf(version: "2.0.0", status: UNLISTED))
+        );
+
+        JsonResult? result = await this.GetAsync(filtering: new(), nuget: false, path: INDEX_PATH);
+
+        Assert.NotNull(result);
+        Assert.NotEqual(expected: UPSTREAM_ETAG, actual: result.Value.ETag, comparer: StringComparer.Ordinal);
+        this._statsRecorder.DidNotReceive()
+            .RecordFiltered(packageId: Arg.Any<string>(), versionsRemoved: Arg.Any<int>());
     }
 
     [Theory]

@@ -245,6 +245,12 @@ public abstract class JsonIndexTransformerBase
 
     private void RecordFiltered(string path, VersionListingKind kind, string original, string filtered)
     {
+        // Counting parses both listings, so skip it entirely when nothing would record the result
+        if (!this._statsRecorder.Enabled)
+        {
+            return;
+        }
+
         string? packageId = VersionListingPaths.ListingPackageId(path);
 
         if (packageId is null || !VersionListingPaths.IsPackageId(packageId))
