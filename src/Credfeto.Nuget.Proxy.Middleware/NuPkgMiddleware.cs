@@ -12,6 +12,7 @@ using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
 using Credfeto.Nuget.Proxy.Middleware.Extensions;
 using Credfeto.Nuget.Proxy.Middleware.LoggingExtensions;
+using Credfeto.Nuget.Proxy.Stats.Interfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.Extensions.Logging;
@@ -25,15 +26,18 @@ public sealed class NuPkgMiddleware : IMiddleware
     private readonly INupkgSource _nupkgSource;
     private readonly ICurrentTimeSource _currentTimeSource;
     private readonly ILogger<NuPkgMiddleware> _logger;
+    private readonly IStatsRecorder _statsRecorder;
 
     public NuPkgMiddleware(
         INupkgSource nupkgSource,
         ICurrentTimeSource currentTimeSource,
+        IStatsRecorder statsRecorder,
         ILogger<NuPkgMiddleware> logger
     )
     {
         this._nupkgSource = nupkgSource;
         this._currentTimeSource = currentTimeSource;
+        this._statsRecorder = statsRecorder;
         this._logger = logger;
     }
 
@@ -68,6 +72,7 @@ public sealed class NuPkgMiddleware : IMiddleware
 
             this._logger.FoundContent(path: path, length: result.ContentLength);
             await this.SuccessAsync(context: context, data: result, cancellationToken: cancellationToken);
+            this.RecordServed(path);
         }
         catch (HttpRequestException exception)
         {
@@ -123,6 +128,14 @@ public sealed class NuPkgMiddleware : IMiddleware
         if (data.UpstreamStream is Stream upstreamStream)
         {
             await upstreamStream.CopyToAsync(context.Response.Body, cancellationToken);
+        }
+    }
+
+    private void RecordServed(string path)
+    {
+        if (NupkgPath.TryParse(path: path, out string? packageId, out string? version))
+        {
+            this._statsRecorder.RecordServed(packageId: packageId, version: version);
         }
     }
 

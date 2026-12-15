@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
 using Credfeto.Nuget.Proxy.Models.Config;
+using Credfeto.Nuget.Proxy.Stats.Interfaces;
 using FunFair.Test.Common;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -35,6 +36,7 @@ public sealed class ApiNugetOrgJsonIndexTransformerTests : LoggingTestBase
             Options.Create(Config),
             this._jsonDownloader,
             GetSubstitute<ICurrentTimeSource>(),
+            GetSubstitute<IStatsRecorder>(),
             this.GetTypedLogger<Credfeto.Nuget.Proxy.Logic.Services.ApiNugetOrgJsonIndexTransformer>()
         );
     }

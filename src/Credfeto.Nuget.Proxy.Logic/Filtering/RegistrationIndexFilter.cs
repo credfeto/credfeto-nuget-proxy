@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -12,6 +11,7 @@ using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Logic.Filtering.LoggingExtensions;
 using Credfeto.Nuget.Proxy.Models.Config;
 using Microsoft.Extensions.Logging;
+using static Credfeto.Nuget.Proxy.Logic.Filtering.RegistrationLeaf;
 
 namespace Credfeto.Nuget.Proxy.Logic.Filtering;
 
@@ -315,7 +315,7 @@ public sealed class RegistrationIndexFilter
             return inline;
         }
 
-        Uri? pageUri = this.GetUpstreamPageUri(page);
+        Uri? pageUri = RegistrationLeaf.GetUpstreamPageUri(page: page, upstreamPrefix: this._upstreamPrefix);
 
         if (pageUri is null)
         {
@@ -356,30 +356,6 @@ public sealed class RegistrationIndexFilter
 
             return null;
         }
-    }
-
-    private Uri? GetUpstreamPageUri(JsonObject page)
-    {
-        string? id = VersionListingJson.GetString(page["@id"]);
-
-        // Only pages on the configured upstream are fetched, so a crafted listing cannot point the proxy elsewhere
-        if (
-            id is null
-            || !id.StartsWith(value: this._upstreamPrefix, comparisonType: StringComparison.OrdinalIgnoreCase)
-            || !Uri.TryCreate(uriString: id, uriKind: UriKind.Absolute, out Uri? uri)
-            || !IsHttp(uri)
-        )
-        {
-            return null;
-        }
-
-        return uri;
-    }
-
-    private static bool IsHttp(Uri uri)
-    {
-        return StringComparer.Ordinal.Equals(x: uri.Scheme, y: Uri.UriSchemeHttps)
-            || StringComparer.Ordinal.Equals(x: uri.Scheme, y: Uri.UriSchemeHttp);
     }
 
     private void LogHeldBack(IEnumerable<JsonNode> leaves, AgeLimit? ageLimit)
@@ -474,46 +450,7 @@ public sealed class RegistrationIndexFilter
     private bool IsVulnerable(JsonNode leaf)
     {
         // A missing or unreadable vulnerabilities list means no known advisory, so the version is left listed
-        return GetCatalogEntry(leaf)?["vulnerabilities"] is JsonArray advisories
-            && advisories.Any(advisory =>
-                GetSeverity(advisory) is { } severity && this._filter.IsHiddenSeverity(severity)
-            );
-    }
-
-    private static VulnerabilitySeverity? GetSeverity(JsonNode? advisory)
-    {
-        int? code = advisory is JsonObject advisoryObject ? ReadSeverityCode(advisoryObject["severity"]) : null;
-
-        return code is not null && Enum.IsDefined((VulnerabilitySeverity)code.Value)
-            ? (VulnerabilitySeverity)code.Value
-            : null;
-    }
-
-    private static int? ReadSeverityCode(JsonNode? severity)
-    {
-        if (severity is not JsonValue value)
-        {
-            return null;
-        }
-
-        // nuget.org sends the severity code as a string, but a numeric code is read the same way
-        if (value.TryGetValue(out string? text))
-        {
-            return int.TryParse(s: text, style: NumberStyles.None, provider: CultureInfo.InvariantCulture, out int code)
-                ? code
-                : null;
-        }
-
-        return value.TryGetValue(out int number) ? number : null;
-    }
-
-    private static bool IsUnavailable(JsonObject? catalogEntry)
-    {
-        // A missing or non-boolean listed flag means listed, as the registration schema defaults it to true
-        bool unlisted =
-            catalogEntry?["listed"] is JsonValue listed && listed.TryGetValue(out bool isListed) && !isListed;
-
-        return unlisted || catalogEntry?["deprecation"] is JsonObject;
+        return GetSeverities(GetCatalogEntry(leaf)).Any(this._filter.IsHiddenSeverity);
     }
 
     private static bool IsTooYoung(JsonNode leaf, AgeLimit? ageLimit)
@@ -527,31 +464,5 @@ public sealed class RegistrationIndexFilter
 
         // A leaf without a readable publish date cannot be judged, so it is left as upstream sent it
         return published is not null && VersionFilter.IsTooYoung(published.Value, ageLimit.Value.Cutoff);
-    }
-
-    private static DateTimeOffset? GetPublished(JsonObject? catalogEntry)
-    {
-        string? published = VersionListingJson.GetString(catalogEntry?["published"]);
-
-        return
-            published is not null
-            && DateTimeOffset.TryParse(
-                input: published,
-                formatProvider: CultureInfo.InvariantCulture,
-                styles: DateTimeStyles.AssumeUniversal,
-                out DateTimeOffset value
-            )
-            ? value
-            : null;
-    }
-
-    private static string? GetLeafVersion(JsonNode leaf)
-    {
-        return VersionListingJson.GetString(GetCatalogEntry(leaf)?["version"]);
-    }
-
-    private static JsonObject? GetCatalogEntry(JsonNode leaf)
-    {
-        return leaf is JsonObject leafObject ? leafObject["catalogEntry"] as JsonObject : null;
     }
 }

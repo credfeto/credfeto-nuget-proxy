@@ -6,6 +6,6 @@ internal static partial class Endpoints
 {
     public static WebApplication ConfigureEndpoints(this WebApplication app)
     {
-        return app.ConfigureTestEndpoints();
+        return app.ConfigureTestEndpoints().ConfigureStatsEndpoints();
     }
 }

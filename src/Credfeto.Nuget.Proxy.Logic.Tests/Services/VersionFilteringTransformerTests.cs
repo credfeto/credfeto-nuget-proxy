@@ -8,6 +8,7 @@ using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
 using Credfeto.Nuget.Proxy.Logic.Services;
 using Credfeto.Nuget.Proxy.Models.Config;
+using Credfeto.Nuget.Proxy.Stats.Interfaces;
 using FunFair.Test.Common;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -76,11 +77,13 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
 
     private readonly ICurrentTimeSource _currentTimeSource;
     private readonly IJsonDownloader _jsonDownloader;
+    private readonly IStatsRecorder _statsRecorder;
 
     public VersionFilteringTransformerTests(ITestOutputHelper output)
         : base(output)
     {
         this._jsonDownloader = GetSubstitute<IJsonDownloader>();
+        this._statsRecorder = GetSubstitute<IStatsRecorder>();
         this._currentTimeSource = GetSubstitute<ICurrentTimeSource>();
         this._currentTimeSource.UtcNow().Returns(Now);
     }
@@ -131,6 +134,7 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
             actual: result.Value.Json
         );
         Assert.NotEqual(expected: UPSTREAM_ETAG, actual: result.Value.ETag, comparer: StringComparer.Ordinal);
+        this._statsRecorder.Received(1).RecordFiltered(packageId: "example", versionsRemoved: 1);
     }
 
     [Theory]
@@ -162,6 +166,7 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
             actual: result.Value.Json
         );
         Assert.NotEqual(expected: UPSTREAM_ETAG, actual: result.Value.ETag, comparer: StringComparer.Ordinal);
+        this._statsRecorder.Received(1).RecordFiltered(packageId: "example", versionsRemoved: 1);
     }
 
     [Theory]
@@ -190,6 +195,7 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
                 .Replace(oldValue: UPSTREAM, newValue: PUBLIC, comparisonType: StringComparison.Ordinal),
             actual: result.Value.Json
         );
+        this._statsRecorder.Received(1).RecordFiltered(packageId: "example", versionsRemoved: 1);
     }
 
     [Theory]
@@ -217,6 +223,8 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
             actual: result.Value.Json
         );
         Assert.Equal(expected: UPSTREAM_ETAG, actual: result.Value.ETag);
+        this._statsRecorder.DidNotReceive()
+            .RecordFiltered(packageId: Arg.Any<string>(), versionsRemoved: Arg.Any<int>());
     }
 
     [Theory]
@@ -320,6 +328,60 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
             + "]}]}"
         ).Replace(oldValue: UPSTREAM, newValue: PUBLIC, comparisonType: StringComparison.Ordinal);
         Assert.Equal(expected: expected, actual: result.Value.Json);
+
+        // The upstream page is only linked, so its size comes from its count rather than its leaves
+        this._statsRecorder.Received(1).RecordFiltered(packageId: "example", versionsRemoved: 1);
+    }
+
+    [Fact]
+    public async Task GetFromUpstreamAsync_RecordsNoFilterStats_WhenThePackageIdIsNotWellFormedAsync()
+    {
+        const string MALFORMED_ID_PATH = "/v3-flatcontainer/ex$ample/index.json";
+        this.Upstream(path: MALFORMED_ID_PATH, json: FLAT_JSON);
+
+        JsonResult? result = await this.GetAsync(
+            filtering: new() { IncludePreRelease = false },
+            nuget: false,
+            path: MALFORMED_ID_PATH
+        );
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            expected: """{"versions":["1.0.0","2.0.0"],"source":"https://nuget.example.org/x"}""",
+            actual: result.Value.Json
+        );
+        this._statsRecorder.DidNotReceive()
+            .RecordFiltered(packageId: Arg.Any<string>(), versionsRemoved: Arg.Any<int>());
+    }
+
+    [Fact]
+    public async Task GetFromUpstreamAsync_RecordsNoFilterStats_WhenTheOriginalSizeCannotBeReadAsync()
+    {
+        // The linked page carries no count, so how many versions the upstream listed is unknown
+        const string UNCOUNTED_INDEX_JSON =
+            """{"count":1,"items":[{"@id":"https://api.nuget.org/v3/registration5-gz-semver2/example/page/1.0.0/2.0.0.json","lower":"1.0.0","upper":"2.0.0"}]}""";
+        this.Upstream(path: INDEX_PATH, json: UNCOUNTED_INDEX_JSON);
+        this.Upstream(path: PAGE_PATH, json: PAGE_JSON);
+
+        JsonResult? result = await this.GetAsync(
+            filtering: new() { IncludePreRelease = false },
+            nuget: false,
+            path: INDEX_PATH
+        );
+
+        Assert.NotNull(result);
+        Assert.Contains(
+            expectedSubstring: "/example/2.0.0.json",
+            actualString: result.Value.Json,
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(
+            expectedSubstring: "2.0.0-beta",
+            actualString: result.Value.Json,
+            comparisonType: StringComparison.Ordinal
+        );
+        this._statsRecorder.DidNotReceive()
+            .RecordFiltered(packageId: Arg.Any<string>(), versionsRemoved: Arg.Any<int>());
     }
 
     [Fact]
@@ -771,12 +833,14 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
                 config,
                 this._jsonDownloader,
                 this._currentTimeSource,
+                this._statsRecorder,
                 this.GetTypedLogger<ApiNugetOrgJsonIndexTransformer>()
             )
             : new StandardJsonIndexTransformer(
                 config,
                 this._jsonDownloader,
                 this._currentTimeSource,
+                this._statsRecorder,
                 this.GetTypedLogger<StandardJsonIndexTransformer>()
             );
 

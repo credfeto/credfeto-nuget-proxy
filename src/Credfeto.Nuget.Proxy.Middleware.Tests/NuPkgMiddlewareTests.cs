@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
+using Credfeto.Nuget.Proxy.Stats.Interfaces;
 using FunFair.Test.Common;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -33,10 +34,17 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
         offset: TimeSpan.Zero
     );
 
-    public NuPkgMiddlewareTests(ITestOutputHelper output)
-        : base(output) { }
+    private const string SERVED_PACKAGE_PATH = "/v3-flatcontainer/example/1.0.0/example.1.0.0.nupkg";
 
-    private static IHost BuildHost(INupkgSource nupkgSource)
+    private readonly IStatsRecorder _statsRecorder;
+
+    public NuPkgMiddlewareTests(ITestOutputHelper output)
+        : base(output)
+    {
+        this._statsRecorder = GetSubstitute<IStatsRecorder>();
+    }
+
+    private IHost BuildHost(INupkgSource nupkgSource)
     {
         ICurrentTimeSource timeSource = GetSubstitute<ICurrentTimeSource>();
         timeSource.UtcNow().Returns(FixedTime);
@@ -50,6 +58,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
                         .AddSingleton<NuPkgMiddleware>()
                         .AddSingleton(nupkgSource)
                         .AddSingleton(timeSource)
+                        .AddSingleton(this._statsRecorder)
                         .AddLogging()
                 );
                 webBuilder.Configure(app =>
@@ -83,6 +92,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
                         .AddSingleton<NuPkgMiddleware>()
                         .AddSingleton(nupkgSource)
                         .AddSingleton(timeSource)
+                        .AddSingleton(this._statsRecorder)
                         .AddLogging()
                         .AddRouting()
                 );
@@ -114,7 +124,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
         CancellationToken cancellationToken = this.CancellationToken();
 
         INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
-        using IHost host = BuildHost(nupkgSource);
+        using IHost host = this.BuildHost(nupkgSource);
         await host.StartAsync(cancellationToken);
 
         using HttpClient client = host.GetTestClient();
@@ -133,7 +143,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
         CancellationToken cancellationToken = this.CancellationToken();
 
         INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
-        using IHost host = BuildHost(nupkgSource);
+        using IHost host = this.BuildHost(nupkgSource);
         await host.StartAsync(cancellationToken);
 
         using HttpClient client = host.GetTestClient();
@@ -159,7 +169,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
             )
             .Returns((PackageResult?)null);
 
-        using IHost host = BuildHost(nupkgSource);
+        using IHost host = this.BuildHost(nupkgSource);
         await host.StartAsync(cancellationToken);
 
         using HttpClient client = host.GetTestClient();
@@ -186,7 +196,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
             )
             .Returns(PackageResult.FromUpstream(new MemoryStream(data), data.Length));
 
-        using IHost host = BuildHost(nupkgSource);
+        using IHost host = this.BuildHost(nupkgSource);
         await host.StartAsync(cancellationToken);
 
         using HttpClient client = host.GetTestClient();
@@ -215,7 +225,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
             )
             .Returns(PackageResult.FromUpstream(new MemoryStream(data), data.Length));
 
-        using IHost host = BuildHost(nupkgSource);
+        using IHost host = this.BuildHost(nupkgSource);
         await host.StartAsync(cancellationToken);
 
         using HttpClient client = host.GetTestClient();
@@ -226,6 +236,132 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
         );
 
         Assert.Equal(expected: HttpStatusCode.OK, actual: response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/v3-flatcontainer/example.package/1.2.3/example.package.1.2.3.nupkg", "example.package", "1.2.3")]
+    [InlineData("/v3-flatcontainer/example/1.0.0-beta.1/example.1.0.0-beta.1.nupkg", "example", "1.0.0-beta.1")]
+    [InlineData("/v3-flatcontainer/example/1.0.0/Example.1.0.0.nupkg", "example", "1.0.0")]
+    [InlineData("/example/1.2.3.4/example.1.2.3.4.nupkg", "example", "1.2.3.4")]
+    public async Task InvokeAsync_RecordsServedVersion_WhenPackageIsServedAsync(
+        string path,
+        string expectedPackageId,
+        string expectedVersion
+    )
+    {
+        CancellationToken cancellationToken = this.CancellationToken();
+
+        INupkgSource nupkgSource = SourceReturningPackage();
+
+        using IHost host = this.BuildHost(nupkgSource);
+        await host.StartAsync(cancellationToken);
+
+        using HttpClient client = host.GetTestClient();
+        using HttpResponseMessage response = await client.GetAsync(
+            requestUri: new Uri(uriString: path, UriKind.Relative),
+            cancellationToken: cancellationToken
+        );
+
+        Assert.Equal(expected: HttpStatusCode.OK, actual: response.StatusCode);
+        this._statsRecorder.Received(1).RecordServed(packageId: expectedPackageId, version: expectedVersion);
+    }
+
+    [Theory]
+    [InlineData("/packages/test.1.0.0.nupkg")]
+    [InlineData("/v3-flatcontainer/example/1.0.0/other.1.0.0.nupkg")]
+    [InlineData("/v3-flatcontainer/example/1.0.0/example.1.0.1.nupkg")]
+    [InlineData("/v3-flatcontainer/example/latest/example.latest.nupkg")]
+    [InlineData("/v3-flatcontainer/example/1/example.1.nupkg")]
+    [InlineData("/v3-flatcontainer/ex%20ample/1.0.0/ex%20ample.1.0.0.nupkg")]
+    [InlineData("/v3-flatcontainer/example/1.0.0/example.1.0.0.nupkg.sha512")]
+    public async Task InvokeAsync_DoesNotRecordServedVersion_WhenPathIsNotAPackageVersionAsync(string path)
+    {
+        CancellationToken cancellationToken = this.CancellationToken();
+
+        INupkgSource nupkgSource = SourceReturningPackage();
+
+        using IHost host = this.BuildHost(nupkgSource);
+        await host.StartAsync(cancellationToken);
+
+        using HttpClient client = host.GetTestClient();
+        using HttpResponseMessage response = await client.GetAsync(
+            requestUri: new Uri(uriString: path, UriKind.Relative),
+            cancellationToken: cancellationToken
+        );
+
+        Assert.Equal(expected: HttpStatusCode.OK, actual: response.StatusCode);
+        this._statsRecorder.DidNotReceive().RecordServed(packageId: Arg.Any<string>(), version: Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task InvokeAsync_DoesNotRecordServedVersion_WhenSourceReturnsNullAsync()
+    {
+        CancellationToken cancellationToken = this.CancellationToken();
+
+        INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
+        nupkgSource
+            .GetFromUpstreamAsync(
+                path: Arg.Any<string>(),
+                userAgent: Arg.Any<System.Net.Http.Headers.ProductInfoHeaderValue?>(),
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns((PackageResult?)null);
+
+        using IHost host = this.BuildHost(nupkgSource);
+        await host.StartAsync(cancellationToken);
+
+        using HttpClient client = host.GetTestClient();
+        using HttpResponseMessage response = await client.GetAsync(
+            requestUri: new Uri(uriString: SERVED_PACKAGE_PATH, UriKind.Relative),
+            cancellationToken: cancellationToken
+        );
+
+        Assert.Equal(expected: HttpStatusCode.Accepted, actual: response.StatusCode);
+        this._statsRecorder.DidNotReceive().RecordServed(packageId: Arg.Any<string>(), version: Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task InvokeAsync_DoesNotRecordServedVersion_WhenUpstreamFailsAsync()
+    {
+        CancellationToken cancellationToken = this.CancellationToken();
+
+        INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
+        nupkgSource
+            .GetFromUpstreamAsync(
+                path: Arg.Any<string>(),
+                userAgent: Arg.Any<System.Net.Http.Headers.ProductInfoHeaderValue?>(),
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(
+                new HttpRequestException(message: "upstream error", inner: null, statusCode: HttpStatusCode.NotFound)
+            );
+
+        using IHost host = this.BuildHost(nupkgSource);
+        await host.StartAsync(cancellationToken);
+
+        using HttpClient client = host.GetTestClient();
+        using HttpResponseMessage response = await client.GetAsync(
+            requestUri: new Uri(uriString: SERVED_PACKAGE_PATH, UriKind.Relative),
+            cancellationToken: cancellationToken
+        );
+
+        Assert.Equal(expected: HttpStatusCode.NotFound, actual: response.StatusCode);
+        this._statsRecorder.DidNotReceive().RecordServed(packageId: Arg.Any<string>(), version: Arg.Any<string>());
+    }
+
+    private static INupkgSource SourceReturningPackage()
+    {
+        byte[] data = [1, 2, 3];
+        INupkgSource nupkgSource = GetSubstitute<INupkgSource>();
+        nupkgSource
+            .GetFromUpstreamAsync(
+                path: Arg.Any<string>(),
+                userAgent: Arg.Any<System.Net.Http.Headers.ProductInfoHeaderValue?>(),
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(_ => PackageResult.FromUpstream(new MemoryStream(data), data.Length));
+
+        return nupkgSource;
     }
 
     [Fact]
@@ -248,7 +384,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
                 )
             );
 
-        using IHost host = BuildHost(nupkgSource);
+        using IHost host = this.BuildHost(nupkgSource);
         await host.StartAsync(cancellationToken);
 
         using HttpClient client = host.GetTestClient();
@@ -274,7 +410,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
             )
             .ThrowsAsync(new System.Text.Json.JsonException("bad json"));
 
-        using IHost host = BuildHost(nupkgSource);
+        using IHost host = this.BuildHost(nupkgSource);
         await host.StartAsync(cancellationToken);
 
         using HttpClient client = host.GetTestClient();
@@ -300,7 +436,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
             )
             .ThrowsAsync(new TimeoutRejectedException("timeout"));
 
-        using IHost host = BuildHost(nupkgSource);
+        using IHost host = this.BuildHost(nupkgSource);
         await host.StartAsync(cancellationToken);
 
         using HttpClient client = host.GetTestClient();
@@ -326,7 +462,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
             )
             .ThrowsAsync(new RateLimiterRejectedException("rate limited"));
 
-        using IHost host = BuildHost(nupkgSource);
+        using IHost host = this.BuildHost(nupkgSource);
         await host.StartAsync(cancellationToken);
 
         using HttpClient client = host.GetTestClient();
@@ -352,7 +488,7 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
             )
             .ThrowsAsync(new InvalidOperationException("unexpected error"));
 
-        using IHost host = BuildHost(nupkgSource);
+        using IHost host = this.BuildHost(nupkgSource);
         await host.StartAsync(cancellationToken);
 
         using HttpClient client = host.GetTestClient();

@@ -125,6 +125,56 @@ A project that references a version newer than `MinAge` fails to restore until t
 Raise `MaxVersions`, lower `MinAge`, add the package to `MinAgeExempt` or set `IncludePreRelease` to `true` if a
 project needs a version that the filter hides.
 
+### Served version statistics
+
+The proxy records each package version it serves, and how many versions filtering removed from each package's
+listings. Statistics are on by default.
+
+```json
+{
+  "Proxy": {
+    "Stats": {
+      "Enabled": true,
+      "Path": "/data/stats"
+    }
+  }
+}
+```
+
+| Setting   | Default       | Meaning                                                                                                           |
+|-----------|---------------|-------------------------------------------------------------------------------------------------------------------|
+| `Enabled` | `true`        | When `false`, nothing is recorded and the `/stats` endpoint is not available.                                     |
+| `Path`    | `/data/stats` | The folder holding `stats.json`. Mount it on a persistent volume so the statistics survive restarts and upgrades. |
+
+`Path` must be set, and must not be the same as, inside, or contain the `Metadata` or `Packages` cache folders, so
+clearing the caches never removes the statistics. A `Path` that breaks this rule stops the server from starting when
+statistics are enabled.
+
+The statistics are saved to `stats.json` every few seconds and when the server stops. The file is written to a temporary
+file first and then renamed over the old one, so a crash part-way through a save never leaves a damaged file. The file
+carries a schema version, and a file written by an earlier version of the proxy is upgraded in place when it is loaded.
+If the folder cannot be read or written, the proxy keeps serving packages and logs a warning.
+
+For each version served the proxy records:
+
+* The number of downloads, and when it was first and last served.
+* Whether the version is listed, deprecated or vulnerable (with the highest advisory severity). For a vulnerable
+  version, whether another stable version with the same major version is available that is listed, not deprecated and
+  not vulnerable. This status is read from the nuget.org registration index in the background, so it is only available
+  when the upstream is nuget.org. It is refreshed daily, and every field is `null` until it has been read.
+
+#### `/stats` endpoint
+
+`GET /stats` returns the statistics as JSON. The response is never cached.
+
+| Query parameter | Meaning                                                                                                   |
+|-----------------|-----------------------------------------------------------------------------------------------------------|
+| `vulnerable`    | `true` returns only versions known to be vulnerable. `false`, or leaving it out, returns every version.   |
+| `days`          | Returns only versions served, and filter counts updated, in the last N days (`1` to `36500`).             |
+
+Any other value for either parameter returns `400 Bad Request`. For example, `/stats?vulnerable=true&days=7` lists
+the vulnerable versions served in the last week.
+
 ## Build Status
 
 | Branch  | Status                                                                                                                                                                                                                                        |

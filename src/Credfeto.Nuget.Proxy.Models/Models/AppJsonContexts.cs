@@ -12,4 +12,5 @@ namespace Credfeto.Nuget.Proxy.Models.Models;
 [JsonSerializable(typeof(NugetResources))]
 [JsonSerializable(typeof(NugetResource))]
 [JsonSerializable(typeof(PongDto))]
+[JsonSerializable(typeof(StatsResponse))]
 public sealed partial class AppJsonContexts : JsonSerializerContext;

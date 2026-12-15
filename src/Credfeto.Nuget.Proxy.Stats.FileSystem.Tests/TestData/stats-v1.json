@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "versions": [
+    {
+      "packageId": "example.vulnerable",
+      "version": "1.2.3",
+      "downloads": 42,
+      "firstServed": "2026-01-02T03:04:05+00:00",
+      "lastServed": "2026-02-03T04:05:06+00:00",
+      "status": {
+        "listed": true,
+        "deprecated": false,
+        "vulnerable": true,
+        "severity": "High",
+        "sameMajorSafeVersionAvailable": true
+      },
+      "statusChecked": "2026-02-03T05:00:00+00:00"
+    },
+    {
+      "packageId": "example.unchecked",
+      "version": "2.0.0",
+      "downloads": 7,
+      "firstServed": "2026-01-10T00:00:00+00:00",
+      "lastServed": "2026-01-11T00:00:00+00:00",
+      "status": {}
+    }
+  ],
+  "filters": [
+    {
+      "packageId": "example.filtered",
+      "responses": 5,
+      "versionsRemoved": 12,
+      "lastFiltered": "2026-02-01T10:00:00+00:00"
+    }
+  ]
+}
