@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using BenchmarkDotNet.Loggers;
 using BenchmarkDotNet.Reports;
 using FunFair.Test.Common;
@@ -11,9 +12,11 @@ public sealed class NupkgSourceDownloadBenchmarkTests : LoggingTestBase
         : base(output) { }
 
     [Fact]
-    public void DownloadAndCacheMiss_AllocatesBelowStreamingThreshold()
+    public async Task DownloadAndCacheMiss_AllocatesBelowStreamingThresholdAsync()
     {
-        (Summary summary, AccumulationLogger logger) = Benchmark<NupkgSourceDownloadBenchmark>();
+        (Summary summary, AccumulationLogger logger) = await BenchmarkAsync<NupkgSourceDownloadBenchmark>(
+            this.CancellationToken()
+        );
 
         this.Output.WriteLine(logger.GetLog());
 
