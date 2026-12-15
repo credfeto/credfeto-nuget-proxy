@@ -55,4 +55,11 @@ internal static partial class StatsStoreLoggingExtensions
         string message,
         Exception exception
     );
+
+    [LoggerMessage(
+        LogLevel.Error,
+        EventId = 6,
+        Message = "Stats file {filename} has missing or incomplete entries; stats will not be saved until it is fixed"
+    )]
+    public static partial void InvalidEntries(this ILogger<StatsStore> logger, string filename);
 }

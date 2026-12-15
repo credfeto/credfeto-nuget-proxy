@@ -605,6 +605,12 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     [InlineData("""{"schemaVersion":2,"versions":[]}""")]
     [InlineData("""{"versions":[]}""")]
     [InlineData("null")]
+    [InlineData("""{"schemaVersion":1,"versions":[{}]}""")]
+    [InlineData("""{"schemaVersion":1,"versions":[null]}""")]
+    [InlineData("""{"schemaVersion":1,"versions":[{"packageId":"example"}]}""")]
+    [InlineData("""{"schemaVersion":1,"versions":[{"version":"1.0.0"}]}""")]
+    [InlineData("""{"schemaVersion":1,"filters":[{}]}""")]
+    [InlineData("""{"schemaVersion":1,"filters":[null]}""")]
     public async Task Load_UnreadableOrUnsupportedFile_IsNeverOverwrittenAsync(string content)
     {
         CancellationToken cancellationToken = this.CancellationToken();

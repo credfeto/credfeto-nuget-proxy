@@ -358,9 +358,32 @@ public sealed class StatsStore : IStatsRecorder, IStatsReader
             return false;
         }
 
+        // A hand-edited or damaged file can hold null entries or keys; it is left untouched like an unreadable one
+        if (!HasValidEntries(file))
+        {
+            this._logger.InvalidEntries(this._fileName);
+
+            return false;
+        }
+
         this.Populate(file);
 
         return true;
+    }
+
+    private static bool HasValidEntries(StatsFile file)
+    {
+        return (file.Versions ?? []).All(IsValidVersion) && (file.Filters ?? []).All(IsValidFilter);
+    }
+
+    private static bool IsValidVersion(PackageVersionStats? item)
+    {
+        return item is { PackageId: not null, Version: not null };
+    }
+
+    private static bool IsValidFilter(PackageFilterStats? item)
+    {
+        return item is { PackageId: not null };
     }
 
     private void Populate(StatsFile file)
