@@ -1,5 +1,5 @@
+using System.Collections.Generic;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 
 namespace Credfeto.Nuget.Proxy.Models.Models;
@@ -8,12 +8,7 @@ namespace Credfeto.Nuget.Proxy.Models.Models;
 public sealed class NugetResources
 {
     [JsonConstructor]
-    [SuppressMessage(
-        category: "Meziantou.Analyzer",
-        checkId: "MA0109: Add an overload with a Span or Memory parameter",
-        Justification = "Won't work here"
-    )]
-    public NugetResources(string version, NugetResource[] resources)
+    public NugetResources(string version, IReadOnlyList<NugetResource> resources)
     {
         this.Version = version;
         this.Resources = resources;
@@ -21,5 +16,5 @@ public sealed class NugetResources
 
     public string Version { get; }
 
-    public NugetResource[] Resources { get; }
+    public IReadOnlyList<NugetResource> Resources { get; }
 }
