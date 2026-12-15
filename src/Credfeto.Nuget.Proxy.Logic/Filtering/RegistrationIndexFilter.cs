@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -19,9 +18,8 @@ public sealed class RegistrationIndexFilter
 {
     private readonly ICurrentTimeSource _currentTimeSource;
     private readonly VersionFilter _filter;
-    private readonly IJsonDownloader _jsonDownloader;
     private readonly ILogger _logger;
-    private readonly string _upstreamPrefix;
+    private readonly RegistrationPageReader _pageReader;
 
     [SuppressMessage(
         category: "FunFair.CodeAnalysis",
@@ -37,10 +35,16 @@ public sealed class RegistrationIndexFilter
     )
     {
         this._filter = filter;
-        this._jsonDownloader = jsonDownloader;
         this._currentTimeSource = currentTimeSource;
-        this._upstreamPrefix = upstreamBaseUrl.TrimEnd('/') + "/";
         this._logger = logger;
+
+        // Hiding versions always applies, so registration data that cannot be read leaves the listing as upstream
+        // sent it rather than failing the request
+        this._pageReader = new(
+            jsonDownloader: jsonDownloader,
+            upstreamPrefix: upstreamBaseUrl.TrimEnd('/') + "/",
+            onUnavailable: logger.RegistrationDataUnavailable
+        );
     }
 
     public async ValueTask<string?> FilterIndexAsync(
@@ -187,7 +191,7 @@ public sealed class RegistrationIndexFilter
         CancellationToken cancellationToken
     )
     {
-        string? indexJson = await this.TryReadUpstreamAsync(
+        string? indexJson = await this._pageReader.TryReadUpstreamAsync(
             requestUri: indexUri,
             userAgent: userAgent,
             cancellationToken: cancellationToken
@@ -280,7 +284,7 @@ public sealed class RegistrationIndexFilter
         for (int index = pageObjects.Count - 1; index >= 0 && !this._filter.HasEnough(candidates); --index)
         {
             JsonObject page = pageObjects[index];
-            JsonArray? leaves = await this.GetLeavesAsync(
+            JsonArray? leaves = await this._pageReader.GetLeavesAsync(
                 page: page,
                 userAgent: userAgent,
                 cancellationToken: cancellationToken
@@ -302,60 +306,6 @@ public sealed class RegistrationIndexFilter
         loaded.Reverse();
 
         return loaded;
-    }
-
-    private async ValueTask<JsonArray?> GetLeavesAsync(
-        JsonObject page,
-        ProductInfoHeaderValue? userAgent,
-        CancellationToken cancellationToken
-    )
-    {
-        if (page["items"] is JsonArray inline)
-        {
-            return inline;
-        }
-
-        Uri? pageUri = RegistrationLeaf.GetUpstreamPageUri(page: page, upstreamPrefix: this._upstreamPrefix);
-
-        if (pageUri is null)
-        {
-            return null;
-        }
-
-        string? pageJson = await this.TryReadUpstreamAsync(
-            requestUri: pageUri,
-            userAgent: userAgent,
-            cancellationToken: cancellationToken
-        );
-
-        return pageJson is null ? null : VersionListingJson.TryParseObject(pageJson)?["items"] as JsonArray;
-    }
-
-    private async ValueTask<string?> TryReadUpstreamAsync(
-        Uri requestUri,
-        ProductInfoHeaderValue? userAgent,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            JsonResponse response = await this._jsonDownloader.ReadUpstreamAsync(
-                requestUri: requestUri,
-                userAgent: userAgent,
-                useCache: true,
-                cancellationToken: cancellationToken
-            );
-
-            return response.Json;
-        }
-        catch (HttpRequestException exception)
-        {
-            // Hiding versions always applies, so registration data that cannot be read leaves the listing as
-            // upstream sent it rather than failing the request
-            this._logger.RegistrationDataUnavailable(upstream: requestUri, exception: exception);
-
-            return null;
-        }
     }
 
     private void LogHeldBack(IEnumerable<JsonNode> leaves, AgeLimit? ageLimit)

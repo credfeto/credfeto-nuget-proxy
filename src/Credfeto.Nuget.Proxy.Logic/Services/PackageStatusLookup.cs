@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -24,8 +23,7 @@ public sealed class PackageStatusLookup : IPackageStatusLookup
     >(StringComparer.OrdinalIgnoreCase);
 
     private readonly bool _enabled;
-    private readonly IJsonDownloader _jsonDownloader;
-    private readonly ILogger<PackageStatusLookup> _logger;
+    private readonly RegistrationPageReader _pageReader;
     private readonly string _upstreamPrefix;
 
     public PackageStatusLookup(
@@ -40,8 +38,11 @@ public sealed class PackageStatusLookup : IPackageStatusLookup
         this._enabled = proxyConfig.IsNugetPublicServer;
         this._upstreamPrefix =
             proxyConfig.UpstreamUrls.Count == 0 ? string.Empty : proxyConfig.UpstreamUrls[0].TrimEnd('/') + "/";
-        this._jsonDownloader = jsonDownloader;
-        this._logger = logger;
+        this._pageReader = new(
+            jsonDownloader: jsonDownloader,
+            upstreamPrefix: this._upstreamPrefix,
+            onUnavailable: logger.StatusRegistrationDataUnavailable
+        );
     }
 
     public async ValueTask<IReadOnlyDictionary<string, PackageVersionStatus>> LookupAsync(
@@ -95,7 +96,11 @@ public sealed class PackageStatusLookup : IPackageStatusLookup
             this._upstreamPrefix + "v3/registration5-gz-semver2/" + packageId.ToLowerInvariant() + "/index.json"
         );
 
-        string? indexJson = await this.TryReadUpstreamAsync(requestUri: indexUri, cancellationToken: cancellationToken);
+        string? indexJson = await this._pageReader.TryReadUpstreamAsync(
+            requestUri: indexUri,
+            userAgent: null,
+            cancellationToken: cancellationToken
+        );
 
         if (indexJson is null || VersionListingJson.TryParseObject(indexJson)?["items"] is not JsonArray pages)
         {
@@ -107,7 +112,11 @@ public sealed class PackageStatusLookup : IPackageStatusLookup
         foreach (JsonNode? page in pages)
         {
             JsonArray? leaves = page is JsonObject pageObject
-                ? await this.GetLeavesAsync(page: pageObject, cancellationToken: cancellationToken)
+                ? await this._pageReader.GetLeavesAsync(
+                    page: pageObject,
+                    userAgent: null,
+                    cancellationToken: cancellationToken
+                )
                 : null;
 
             // A page that cannot be read could hold the safe version, so partial data is not judged
@@ -122,46 +131,6 @@ public sealed class PackageStatusLookup : IPackageStatusLookup
         }
 
         return catalogEntries;
-    }
-
-    private async ValueTask<JsonArray?> GetLeavesAsync(JsonObject page, CancellationToken cancellationToken)
-    {
-        if (page["items"] is JsonArray inline)
-        {
-            return inline;
-        }
-
-        Uri? pageUri = RegistrationLeaf.GetUpstreamPageUri(page: page, upstreamPrefix: this._upstreamPrefix);
-
-        if (pageUri is null)
-        {
-            return null;
-        }
-
-        string? pageJson = await this.TryReadUpstreamAsync(requestUri: pageUri, cancellationToken: cancellationToken);
-
-        return pageJson is null ? null : VersionListingJson.TryParseObject(pageJson)?["items"] as JsonArray;
-    }
-
-    private async ValueTask<string?> TryReadUpstreamAsync(Uri requestUri, CancellationToken cancellationToken)
-    {
-        try
-        {
-            JsonResponse response = await this._jsonDownloader.ReadUpstreamAsync(
-                requestUri: requestUri,
-                userAgent: null,
-                useCache: true,
-                cancellationToken: cancellationToken
-            );
-
-            return response.Json;
-        }
-        catch (HttpRequestException exception)
-        {
-            this._logger.StatusRegistrationDataUnavailable(upstream: requestUri, exception: exception);
-
-            return null;
-        }
     }
 
     private static JsonObject? FindCatalogEntry(IReadOnlyList<JsonObject> catalogEntries, string version)
