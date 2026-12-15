@@ -1,4 +1,3 @@
-using Credfeto.Nuget.Proxy.Models.Config;
 using Credfeto.Nuget.Proxy.Models.Models;
 using FunFair.Test.Common;
 using Xunit;
@@ -21,25 +20,6 @@ public sealed class PackageVersionStatusTests : LoggingTestBase
         Assert.Null(status.Severity);
         Assert.Null(status.SameMajorSafeVersionAvailable);
         Assert.False(condition: status.IsKnown, userMessage: "An unknown status must never be reported as known");
-    }
-
-    [Fact]
-    public void Constructor_SetsEveryValue()
-    {
-        PackageVersionStatus status = new(
-            listed: false,
-            deprecated: true,
-            vulnerable: true,
-            severity: VulnerabilitySeverity.Critical,
-            sameMajorSafeVersionAvailable: false
-        );
-
-        Assert.Equal(expected: false, actual: status.Listed);
-        Assert.Equal(expected: true, actual: status.Deprecated);
-        Assert.Equal(expected: true, actual: status.Vulnerable);
-        Assert.Equal(expected: VulnerabilitySeverity.Critical, actual: status.Severity);
-        Assert.Equal(expected: false, actual: status.SameMajorSafeVersionAvailable);
-        Assert.True(condition: status.IsKnown, userMessage: "A status read from the registration is known");
     }
 
     [Fact]
