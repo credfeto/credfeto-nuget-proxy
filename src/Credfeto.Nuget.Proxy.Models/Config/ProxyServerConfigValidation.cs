@@ -70,8 +70,11 @@ public static class ProxyServerConfigValidation
 
     private static bool IsSameOrInside(string path, string root)
     {
+        // A file system root such as "/" already ends in a separator, so appending another would never match
+        string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+
         return StringComparer.Ordinal.Equals(x: path, y: root)
-            || path.StartsWith(value: root + Path.DirectorySeparatorChar, comparisonType: StringComparison.Ordinal);
+            || path.StartsWith(value: prefix, comparisonType: StringComparison.Ordinal);
     }
 
     private static string? TryGetFullPath(string? path)

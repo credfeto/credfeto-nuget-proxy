@@ -51,6 +51,7 @@ public sealed class StatsPathValidationTests : LoggingTestBase
     [InlineData("/cache/packages")]
     [InlineData("/cache/packages/stats")]
     [InlineData("/cache")]
+    [InlineData("/")]
     [InlineData("/cache/../cache/packages/stats")]
     public static void StatsPathIsValid_IsFalse_WhenInsideOrContainingACache(string statsPath)
     {
