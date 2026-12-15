@@ -214,11 +214,22 @@ public sealed class StatsStore : IStatsRecorder, IStatsReader
             return;
         }
 
-        if (!await this.WriteAsync(snapshot: snapshot, cancellationToken: cancellationToken))
+        bool written = false;
+
+        try
         {
-            lock (this._sync)
+            written = await this.WriteAsync(snapshot: snapshot, cancellationToken: cancellationToken);
+        }
+        finally
+        {
+            // A failed or cancelled write keeps the changes pending so the next flush (including the final one at
+            // shutdown) saves them
+            if (!written)
             {
-                this._dirty = true;
+                lock (this._sync)
+                {
+                    this._dirty = true;
+                }
             }
         }
     }

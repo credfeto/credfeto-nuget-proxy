@@ -493,6 +493,27 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
+    public async Task FlushAsync_AfterACancelledWrite_SavesOnTheNextFlushAsync()
+    {
+        StatsStore store = this.CreateStore();
+        store.RecordServed(packageId: "example", version: "1.0.0");
+
+        using (CancellationTokenSource cancelled = new())
+        {
+            await cancelled.CancelAsync();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.FlushAsync(cancelled.Token).AsTask());
+        }
+
+        Assert.False(condition: File.Exists(this.StatsFile), userMessage: "The cancelled write should not save");
+
+        await store.FlushAsync(this.CancellationToken());
+
+        Assert.True(condition: File.Exists(this.StatsFile), userMessage: "The cancelled write should be retried");
+        Assert.Single(Directory.GetFiles(this._statsFolder));
+    }
+
+    [Fact]
     public async Task FlushAsync_TempFileCannotBeCleanedUp_StillReportsTheFailedWriteAsync()
     {
         CancellationToken cancellationToken = this.CancellationToken();
