@@ -104,6 +104,18 @@
   color: "0e8a16"
   description: "Changes in Credfeto.Nuget.Proxy.Server.Tests project"
 
+- name: "credfeto-nuget-proxy-stats-filesystem"
+  color: "96f7d2"
+  description: "Changes in Credfeto.Nuget.Proxy.Stats.FileSystem project"
+
+- name: "credfeto-nuget-proxy-stats-filesystem-tests"
+  color: "0e8a16"
+  description: "Changes in Credfeto.Nuget.Proxy.Stats.FileSystem.Tests project"
+
+- name: "credfeto-nuget-proxy-stats-interfaces"
+  color: "96f7d2"
+  description: "Changes in Credfeto.Nuget.Proxy.Stats.Interfaces project"
+
 - name: "dependencies"
   color: "0366d6"
   description: "Updates to dependencies"

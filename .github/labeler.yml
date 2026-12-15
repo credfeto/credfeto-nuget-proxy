@@ -42,6 +42,12 @@
   - any: ['src/Credfeto.Nuget.Proxy.Server/**/*']
 "credfeto-nuget-proxy-server-tests":
   - any: ['src/Credfeto.Nuget.Proxy.Server.Tests/**/*']
+"credfeto-nuget-proxy-stats-filesystem":
+  - any: ['src/Credfeto.Nuget.Proxy.Stats.FileSystem/**/*']
+"credfeto-nuget-proxy-stats-filesystem-tests":
+  - any: ['src/Credfeto.Nuget.Proxy.Stats.FileSystem.Tests/**/*']
+"credfeto-nuget-proxy-stats-interfaces":
+  - any: ['src/Credfeto.Nuget.Proxy.Stats.Interfaces/**/*']
 "dotnet":
   - any: ['src/**/*.csproj']
 "Editorconfig":
