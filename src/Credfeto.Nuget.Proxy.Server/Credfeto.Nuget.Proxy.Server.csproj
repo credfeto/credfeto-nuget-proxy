@@ -110,5 +110,6 @@
     <ProjectReference Include="../Credfeto.Nuget.Proxy.Package.Storage.FileSystem/Credfeto.Nuget.Proxy.Package.Storage.FileSystem.csproj" />
     <ProjectReference Include="../Credfeto.Nuget.Proxy.Logic/Credfeto.Nuget.Proxy.Logic.csproj" />
     <ProjectReference Include="../Credfeto.Nuget.Proxy.Middleware/Credfeto.Nuget.Proxy.Middleware.csproj" />
+    <ProjectReference Include="../Credfeto.Nuget.Proxy.Stats.FileSystem/Credfeto.Nuget.Proxy.Stats.FileSystem.csproj" />
   </ItemGroup>
 </Project>

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 namespace Credfeto.Nuget.Proxy.Models.Config;
 
@@ -39,6 +40,59 @@ public static class ProxyServerConfigValidation
     public static bool MinVulnerabilitySeverityIsDefined(ProxyServerConfig config)
     {
         return Enum.IsDefined(config.Filtering.MinVulnerabilitySeverity);
+    }
+
+    public static bool StatsPathIsValid(ProxyServerConfig config)
+    {
+        if (!config.Stats.Enabled)
+        {
+            return true;
+        }
+
+        string? statsPath = TryGetFullPath(config.Stats.Path);
+
+        // Stats live apart from the caches, so clearing the package or metadata cache never removes them
+        return statsPath is not null
+            && !Overlaps(statsPath: statsPath, cachePath: config.Metadata)
+            && !Overlaps(statsPath: statsPath, cachePath: config.Packages);
+    }
+
+    private static bool Overlaps(string statsPath, string cachePath)
+    {
+        string? cacheFullPath = TryGetFullPath(cachePath);
+
+        return cacheFullPath is not null
+            && (
+                IsSameOrInside(path: statsPath, root: cacheFullPath)
+                || IsSameOrInside(path: cacheFullPath, root: statsPath)
+            );
+    }
+
+    private static bool IsSameOrInside(string path, string root)
+    {
+        // A file system root such as "/" already ends in a separator, so appending another would never match
+        string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+
+        return StringComparer.Ordinal.Equals(x: path, y: root)
+            || path.StartsWith(value: prefix, comparisonType: StringComparison.Ordinal);
+    }
+
+    private static string? TryGetFullPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        }
+        catch (ArgumentException)
+        {
+            // A path containing a null character cannot be resolved
+            return null;
+        }
     }
 
     public static bool IsPlaceholderPublicUrl(ProxyServerConfig config)

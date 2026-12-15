@@ -24,4 +24,7 @@
   <Project Path="Credfeto.Nuget.Proxy.Package.Storage.Interfaces/Credfeto.Nuget.Proxy.Package.Storage.Interfaces.csproj" />
   <Project Path="Credfeto.Nuget.Proxy.Server/Credfeto.Nuget.Proxy.Server.csproj" />
   <Project Path="Credfeto.Nuget.Proxy.Server.Tests/Credfeto.Nuget.Proxy.Server.Tests.csproj" />
+  <Project Path="Credfeto.Nuget.Proxy.Stats.FileSystem.Tests/Credfeto.Nuget.Proxy.Stats.FileSystem.Tests.csproj" />
+  <Project Path="Credfeto.Nuget.Proxy.Stats.FileSystem/Credfeto.Nuget.Proxy.Stats.FileSystem.csproj" />
+  <Project Path="Credfeto.Nuget.Proxy.Stats.Interfaces/Credfeto.Nuget.Proxy.Stats.Interfaces.csproj" />
 </Solution>

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Credfeto.Nuget.Proxy.Extensions;
 
 namespace Credfeto.Nuget.Proxy.Logic.Filtering;
 
@@ -41,7 +42,7 @@ public static partial class VersionListingPaths
         string packageId = match.Groups["id"].Value;
 
         // Only a well-formed package id is used to build another upstream path, so ".." and escapes cannot steer it
-        return PackageId().IsMatch(packageId) ? packageId : null;
+        return PackageIds.IsValid(packageId) ? packageId : null;
     }
 
     public static string? ListingPackageId(string path)
@@ -60,9 +61,6 @@ public static partial class VersionListingPaths
 
         return match.Success ? match.Groups["id"].Value : null;
     }
-
-    [GeneratedRegex(pattern: @"^\w+(?:[.-]\w+)*$", options: OPTIONS, matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS)]
-    private static partial Regex PackageId();
 
     [GeneratedRegex(
         pattern: @"^/(?:[^/]+/)*[^/]*flatcontainer/(?<id>[^/]+)/index\.json$",

@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Linq;
-using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -12,6 +10,7 @@ using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Logic.Filtering.LoggingExtensions;
 using Credfeto.Nuget.Proxy.Models.Config;
 using Microsoft.Extensions.Logging;
+using static Credfeto.Nuget.Proxy.Logic.Filtering.RegistrationLeaf;
 
 namespace Credfeto.Nuget.Proxy.Logic.Filtering;
 
@@ -19,9 +18,8 @@ public sealed class RegistrationIndexFilter
 {
     private readonly ICurrentTimeSource _currentTimeSource;
     private readonly VersionFilter _filter;
-    private readonly IJsonDownloader _jsonDownloader;
     private readonly ILogger _logger;
-    private readonly string _upstreamPrefix;
+    private readonly RegistrationPageReader _pageReader;
 
     [SuppressMessage(
         category: "FunFair.CodeAnalysis",
@@ -37,10 +35,16 @@ public sealed class RegistrationIndexFilter
     )
     {
         this._filter = filter;
-        this._jsonDownloader = jsonDownloader;
         this._currentTimeSource = currentTimeSource;
-        this._upstreamPrefix = upstreamBaseUrl.TrimEnd('/') + "/";
         this._logger = logger;
+
+        // Hiding versions always applies, so registration data that cannot be read leaves the listing as upstream
+        // sent it rather than failing the request
+        this._pageReader = new(
+            jsonDownloader: jsonDownloader,
+            upstreamPrefix: upstreamBaseUrl.TrimEnd('/') + "/",
+            onUnavailable: logger.RegistrationDataUnavailable
+        );
     }
 
     public async ValueTask<string?> FilterIndexAsync(
@@ -187,7 +191,7 @@ public sealed class RegistrationIndexFilter
         CancellationToken cancellationToken
     )
     {
-        string? indexJson = await this.TryReadUpstreamAsync(
+        string? indexJson = await this._pageReader.TryReadUpstreamAsync(
             requestUri: indexUri,
             userAgent: userAgent,
             cancellationToken: cancellationToken
@@ -280,7 +284,7 @@ public sealed class RegistrationIndexFilter
         for (int index = pageObjects.Count - 1; index >= 0 && !this._filter.HasEnough(candidates); --index)
         {
             JsonObject page = pageObjects[index];
-            JsonArray? leaves = await this.GetLeavesAsync(
+            JsonArray? leaves = await this._pageReader.GetLeavesAsync(
                 page: page,
                 userAgent: userAgent,
                 cancellationToken: cancellationToken
@@ -302,84 +306,6 @@ public sealed class RegistrationIndexFilter
         loaded.Reverse();
 
         return loaded;
-    }
-
-    private async ValueTask<JsonArray?> GetLeavesAsync(
-        JsonObject page,
-        ProductInfoHeaderValue? userAgent,
-        CancellationToken cancellationToken
-    )
-    {
-        if (page["items"] is JsonArray inline)
-        {
-            return inline;
-        }
-
-        Uri? pageUri = this.GetUpstreamPageUri(page);
-
-        if (pageUri is null)
-        {
-            return null;
-        }
-
-        string? pageJson = await this.TryReadUpstreamAsync(
-            requestUri: pageUri,
-            userAgent: userAgent,
-            cancellationToken: cancellationToken
-        );
-
-        return pageJson is null ? null : VersionListingJson.TryParseObject(pageJson)?["items"] as JsonArray;
-    }
-
-    private async ValueTask<string?> TryReadUpstreamAsync(
-        Uri requestUri,
-        ProductInfoHeaderValue? userAgent,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            JsonResponse response = await this._jsonDownloader.ReadUpstreamAsync(
-                requestUri: requestUri,
-                userAgent: userAgent,
-                useCache: true,
-                cancellationToken: cancellationToken
-            );
-
-            return response.Json;
-        }
-        catch (HttpRequestException exception)
-        {
-            // Hiding versions always applies, so registration data that cannot be read leaves the listing as
-            // upstream sent it rather than failing the request
-            this._logger.RegistrationDataUnavailable(upstream: requestUri, exception: exception);
-
-            return null;
-        }
-    }
-
-    private Uri? GetUpstreamPageUri(JsonObject page)
-    {
-        string? id = VersionListingJson.GetString(page["@id"]);
-
-        // Only pages on the configured upstream are fetched, so a crafted listing cannot point the proxy elsewhere
-        if (
-            id is null
-            || !id.StartsWith(value: this._upstreamPrefix, comparisonType: StringComparison.OrdinalIgnoreCase)
-            || !Uri.TryCreate(uriString: id, uriKind: UriKind.Absolute, out Uri? uri)
-            || !IsHttp(uri)
-        )
-        {
-            return null;
-        }
-
-        return uri;
-    }
-
-    private static bool IsHttp(Uri uri)
-    {
-        return StringComparer.Ordinal.Equals(x: uri.Scheme, y: Uri.UriSchemeHttps)
-            || StringComparer.Ordinal.Equals(x: uri.Scheme, y: Uri.UriSchemeHttp);
     }
 
     private void LogHeldBack(IEnumerable<JsonNode> leaves, AgeLimit? ageLimit)
@@ -474,46 +400,7 @@ public sealed class RegistrationIndexFilter
     private bool IsVulnerable(JsonNode leaf)
     {
         // A missing or unreadable vulnerabilities list means no known advisory, so the version is left listed
-        return GetCatalogEntry(leaf)?["vulnerabilities"] is JsonArray advisories
-            && advisories.Any(advisory =>
-                GetSeverity(advisory) is { } severity && this._filter.IsHiddenSeverity(severity)
-            );
-    }
-
-    private static VulnerabilitySeverity? GetSeverity(JsonNode? advisory)
-    {
-        int? code = advisory is JsonObject advisoryObject ? ReadSeverityCode(advisoryObject["severity"]) : null;
-
-        return code is not null && Enum.IsDefined((VulnerabilitySeverity)code.Value)
-            ? (VulnerabilitySeverity)code.Value
-            : null;
-    }
-
-    private static int? ReadSeverityCode(JsonNode? severity)
-    {
-        if (severity is not JsonValue value)
-        {
-            return null;
-        }
-
-        // nuget.org sends the severity code as a string, but a numeric code is read the same way
-        if (value.TryGetValue(out string? text))
-        {
-            return int.TryParse(s: text, style: NumberStyles.None, provider: CultureInfo.InvariantCulture, out int code)
-                ? code
-                : null;
-        }
-
-        return value.TryGetValue(out int number) ? number : null;
-    }
-
-    private static bool IsUnavailable(JsonObject? catalogEntry)
-    {
-        // A missing or non-boolean listed flag means listed, as the registration schema defaults it to true
-        bool unlisted =
-            catalogEntry?["listed"] is JsonValue listed && listed.TryGetValue(out bool isListed) && !isListed;
-
-        return unlisted || catalogEntry?["deprecation"] is JsonObject;
+        return GetSeverities(GetCatalogEntry(leaf)).Any(this._filter.IsHiddenSeverity);
     }
 
     private static bool IsTooYoung(JsonNode leaf, AgeLimit? ageLimit)
@@ -527,31 +414,5 @@ public sealed class RegistrationIndexFilter
 
         // A leaf without a readable publish date cannot be judged, so it is left as upstream sent it
         return published is not null && VersionFilter.IsTooYoung(published.Value, ageLimit.Value.Cutoff);
-    }
-
-    private static DateTimeOffset? GetPublished(JsonObject? catalogEntry)
-    {
-        string? published = VersionListingJson.GetString(catalogEntry?["published"]);
-
-        return
-            published is not null
-            && DateTimeOffset.TryParse(
-                input: published,
-                formatProvider: CultureInfo.InvariantCulture,
-                styles: DateTimeStyles.AssumeUniversal,
-                out DateTimeOffset value
-            )
-            ? value
-            : null;
-    }
-
-    private static string? GetLeafVersion(JsonNode leaf)
-    {
-        return VersionListingJson.GetString(GetCatalogEntry(leaf)?["version"]);
-    }
-
-    private static JsonObject? GetCatalogEntry(JsonNode leaf)
-    {
-        return leaf is JsonObject leafObject ? leafObject["catalogEntry"] as JsonObject : null;
     }
 }

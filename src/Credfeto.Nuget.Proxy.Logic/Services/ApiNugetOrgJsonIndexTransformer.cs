@@ -12,6 +12,7 @@ using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
 using Credfeto.Nuget.Proxy.Logic.Filtering;
 using Credfeto.Nuget.Proxy.Models.Config;
 using Credfeto.Nuget.Proxy.Models.Models;
+using Credfeto.Nuget.Proxy.Stats.Interfaces;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using AppJsonContexts = Credfeto.Nuget.Proxy.Models.Models.AppJsonContexts;
@@ -50,12 +51,14 @@ public sealed class ApiNugetOrgJsonIndexTransformer : JsonIndexTransformerBase, 
         IOptions<ProxyServerConfig> config,
         IJsonDownloader jsonDownloader,
         ICurrentTimeSource currentTimeSource,
+        IStatsRecorder statsRecorder,
         ILogger<ApiNugetOrgJsonIndexTransformer> logger
     )
         : base(
             config: config,
             jsonDownloader: jsonDownloader,
             currentTimeSource: currentTimeSource,
+            statsRecorder: statsRecorder,
             indexReplacement: true,
             logger: logger
         ) { }

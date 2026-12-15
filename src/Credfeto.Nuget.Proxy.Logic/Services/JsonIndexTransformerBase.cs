@@ -15,6 +15,7 @@ using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
 using Credfeto.Nuget.Proxy.Logic.Filtering;
 using Credfeto.Nuget.Proxy.Logic.Services.LoggingExtensions;
 using Credfeto.Nuget.Proxy.Models.Config;
+using Credfeto.Nuget.Proxy.Stats.Interfaces;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -31,17 +32,20 @@ public abstract class JsonIndexTransformerBase
     private readonly string _upstreamBaseUrl;
     private readonly ListingFilters _filters;
     private readonly ListingFilters _minAgeExemptFilters;
+    private readonly IStatsRecorder _statsRecorder;
 
     protected JsonIndexTransformerBase(
         IOptions<ProxyServerConfig> config,
         IJsonDownloader jsonDownloader,
         ICurrentTimeSource currentTimeSource,
+        IStatsRecorder statsRecorder,
         bool indexReplacement,
         ILogger logger
     )
     {
         this.Config = config.Value;
         this._jsonDownloader = jsonDownloader;
+        this._statsRecorder = statsRecorder;
         this._indexReplacement = indexReplacement;
         this._logger = logger;
         this._upstreamBaseUrl = CleanUpstreamUrl(this.Config.UpstreamUrls[0]);
@@ -225,6 +229,8 @@ public abstract class JsonIndexTransformerBase
             return new(Json: unfiltered, this.GetJsonCacheMaxAge(path), ETag: response.ETag);
         }
 
+        this.RecordFiltered(path: path, kind: kind, original: response.Json, filtered: filtered);
+
         string json = this.ReplaceUrls(filtered);
 
         this._logger.FilteredVersionListing(
@@ -235,6 +241,32 @@ public abstract class JsonIndexTransformerBase
         );
 
         return new(Json: json, this.GetJsonCacheMaxAge(path), ETag: JsonHash.Compute(json));
+    }
+
+    private void RecordFiltered(string path, VersionListingKind kind, string original, string filtered)
+    {
+        // Counting parses both listings, so skip it entirely when nothing would record the result
+        if (!this._statsRecorder.Enabled)
+        {
+            return;
+        }
+
+        string? packageId = VersionListingPaths.ListingPackageId(path);
+
+        if (packageId is null || !PackageIds.IsValid(packageId))
+        {
+            return;
+        }
+
+        int? before = VersionListingCounter.Count(kind: kind, json: original);
+        int? after = VersionListingCounter.Count(kind: kind, json: filtered);
+
+        if (before is null || after is null)
+        {
+            return;
+        }
+
+        this._statsRecorder.RecordFiltered(packageId: packageId, versionsRemoved: before.Value - after.Value);
     }
 
     private ValueTask<string?> FilterVersionListingAsync(

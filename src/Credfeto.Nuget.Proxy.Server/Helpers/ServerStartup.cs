@@ -12,6 +12,7 @@ using Credfeto.Nuget.Proxy.Models.Config;
 using Credfeto.Nuget.Proxy.Models.Models;
 using Credfeto.Nuget.Proxy.Package.Storage.FileSystem;
 using Credfeto.Nuget.Proxy.Server.Helpers.LoggingExtensions;
+using Credfeto.Nuget.Proxy.Stats.FileSystem;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -141,11 +142,16 @@ internal static class ServerStartup
                 validation: ProxyServerConfigValidation.MinVulnerabilitySeverityIsDefined,
                 failureMessage: "Proxy:Filtering:MinVulnerabilitySeverity must be Low, Moderate, High or Critical"
             )
+            .Validate(
+                validation: ProxyServerConfigValidation.StatsPathIsValid,
+                failureMessage: "Proxy:Stats:Path must be set and must not overlap the Metadata or Packages cache folders when stats are enabled"
+            )
             .ValidateOnStart();
 
         builder
             .Services.AddDate()
             .AddFileSystemStorage()
+            .AddFileSystemStats()
             .AddLogic()
             .AddMiddleware()
             .ConfigureHttpJsonOptions(options =>

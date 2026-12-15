@@ -3,6 +3,7 @@ using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
 using Credfeto.Nuget.Proxy.Models.Config;
 using Credfeto.Nuget.Proxy.Package.Storage.Interfaces;
+using Credfeto.Nuget.Proxy.Stats.Interfaces;
 using FunFair.Test.Common;
 using FunFair.Test.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,7 +27,17 @@ public sealed class LogicSetupTests : DependencyInjectionTestsBase
             )
             .AddMockedService<ICurrentTimeSource>()
             .AddMockedService<IJsonStorage>()
-            .AddMockedService<IPackageStorage>();
+            .AddMockedService<IPackageStorage>()
+            .AddMockedService<IStatsRecorder>();
+    }
+
+    [Fact]
+    public void IJsonTransformersShouldBeRegistered()
+    {
+        IJsonTransformer[] transformers = [.. this.ServiceProvider.GetServices<IJsonTransformer>()];
+
+        Assert.Contains(transformers, static transformer => transformer.IsNuget);
+        Assert.Contains(transformers, static transformer => !transformer.IsNuget);
     }
 
     [Fact]
@@ -45,6 +56,12 @@ public sealed class LogicSetupTests : DependencyInjectionTestsBase
     public void INupkgSourceShouldBeRegistered()
     {
         this.RequireService<INupkgSource>();
+    }
+
+    [Fact]
+    public void IPackageStatusLookupShouldBeRegistered()
+    {
+        this.RequireService<IPackageStatusLookup>();
     }
 
     [Fact]
