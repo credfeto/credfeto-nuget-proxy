@@ -175,7 +175,7 @@ public sealed class StatsProcessorTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
-    public Task ProcessAsync_Cancelled_PropagatesTheCancellationAsync()
+    public async Task ProcessAsync_Cancelled_PropagatesTheCancellationAsync()
     {
         StatsStore store = this.CreateStore();
         store.RecordServed(packageId: "example", version: "1.0.0");
@@ -186,9 +186,34 @@ public sealed class StatsProcessorTests : LoggingFolderCleanupTestBase
             )
             .ThrowsAsync(new OperationCanceledException());
 
-        return Assert.ThrowsAsync<OperationCanceledException>(async () =>
-            await this.CreateProcessor(store).ProcessAsync(this.CancellationToken())
+        using CancellationTokenSource cancelled = new();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+            await this.CreateProcessor(store).ProcessAsync(cancelled.Token)
         );
+    }
+
+    [Fact]
+    public async Task ProcessAsync_LookupTimesOut_LeavesStatusUnknownAndCarriesOnAsync()
+    {
+        CancellationToken cancellationToken = this.CancellationToken();
+        StatsStore store = this.CreateStore();
+        store.RecordServed(packageId: "example", version: "1.0.0");
+
+        // HttpClient reports a request timeout as a TaskCanceledException even though the caller did not cancel
+        this._packageStatusLookup.LookupAsync(
+                packageId: Arg.Any<string>(),
+                versions: Arg.Any<IReadOnlyList<string>>(),
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new TaskCanceledException("The request timed out"));
+
+        await this.CreateProcessor(store).ProcessAsync(cancellationToken);
+
+        PackageVersionStats item = Assert.Single(store.GetStats(vulnerableOnly: false, since: null).Versions);
+        Assert.Equal(expected: PackageVersionStatus.Unknown, actual: item.Status);
+        Assert.Equal(expected: Now, actual: item.StatusChecked);
     }
 
     [Fact]

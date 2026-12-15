@@ -76,9 +76,11 @@ public sealed class StatsProcessor
                 cancellationToken: cancellationToken
             );
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception)
+            when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            // A failed lookup leaves the status unknown so it is retried later and never reported as safe
+            // A failed lookup leaves the status unknown so it is retried later and never reported as safe; a
+            // cancellation the caller did not ask for (such as an HttpClient timeout) is a failed lookup too
             this._logger.StatusLookupFailed(
                 packageId: check.PackageId,
                 message: exception.Message,
