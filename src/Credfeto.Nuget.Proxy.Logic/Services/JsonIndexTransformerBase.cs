@@ -253,7 +253,7 @@ public abstract class JsonIndexTransformerBase
 
         string? packageId = VersionListingPaths.ListingPackageId(path);
 
-        if (packageId is null || !VersionListingPaths.IsPackageId(packageId))
+        if (packageId is null || !PackageIds.IsValid(packageId))
         {
             return;
         }

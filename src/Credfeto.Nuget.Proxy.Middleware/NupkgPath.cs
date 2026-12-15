@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
+using Credfeto.Nuget.Proxy.Extensions;
 
 namespace Credfeto.Nuget.Proxy.Middleware;
 
@@ -26,7 +27,7 @@ internal static partial class NupkgPath
 
             // The file name must repeat the folder id and version, so a crafted path cannot record a different package
             if (
-                PackageId().IsMatch(id)
+                PackageIds.IsValid(id)
                 && PackageVersion().IsMatch(ver)
                 && StringComparer.OrdinalIgnoreCase.Equals(x: match.Groups["file"].Value, y: id + "." + ver)
             )
@@ -50,9 +51,6 @@ internal static partial class NupkgPath
         matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
     )]
     private static partial Regex PackagePath();
-
-    [GeneratedRegex(pattern: @"^\w+(?:[.-]\w+)*$", options: OPTIONS, matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS)]
-    private static partial Regex PackageId();
 
     [GeneratedRegex(
         pattern: @"^\d+(?:\.\d+){1,3}(?:-[0-9a-z-]+(?:\.[0-9a-z-]+)*)?$",

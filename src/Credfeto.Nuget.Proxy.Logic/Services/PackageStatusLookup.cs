@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.Nuget.Proxy.Extensions;
 using Credfeto.Nuget.Proxy.Logic.Filtering;
 using Credfeto.Nuget.Proxy.Logic.Services.LoggingExtensions;
 using Credfeto.Nuget.Proxy.Models.Config;
@@ -52,7 +53,7 @@ public sealed class PackageStatusLookup : IPackageStatusLookup
     )
     {
         // An id that is not well-formed is never used to build an upstream path
-        if (!this._enabled || versions.Count == 0 || !VersionListingPaths.IsPackageId(packageId))
+        if (!this._enabled || versions.Count == 0 || !PackageIds.IsValid(packageId))
         {
             return NoStatus;
         }
