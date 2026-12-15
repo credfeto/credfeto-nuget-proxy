@@ -140,7 +140,7 @@ public sealed class PackageStatusLookup : IPackageStatusLookup
 
         // Served file names carry no build metadata, so versions are matched without it
         return catalogEntries.FirstOrDefault(catalogEntry =>
-            GetVersion(catalogEntry) is { } candidate
+            RegistrationLeaf.GetVersion(catalogEntry) is { } candidate
             && StringComparer.OrdinalIgnoreCase.Equals(x: PackageVersionComparer.StripMetadata(candidate), y: wanted)
         );
     }
@@ -171,7 +171,7 @@ public sealed class PackageStatusLookup : IPackageStatusLookup
 
         return major is not null
             && catalogEntries.Any(candidate =>
-                GetVersion(candidate) is { } candidateVersion
+                RegistrationLeaf.GetVersion(candidate) is { } candidateVersion
                 && GetMajor(candidateVersion) == major
                 && !PackageVersionComparer.IsPreRelease(candidateVersion)
                 && !RegistrationLeaf.IsUnavailable(candidate)
@@ -187,10 +187,5 @@ public sealed class PackageStatusLookup : IPackageStatusLookup
         return int.TryParse(s: major, style: NumberStyles.None, provider: CultureInfo.InvariantCulture, out int value)
             ? value
             : null;
-    }
-
-    private static string? GetVersion(JsonObject catalogEntry)
-    {
-        return VersionListingJson.GetString(catalogEntry["version"]);
     }
 }

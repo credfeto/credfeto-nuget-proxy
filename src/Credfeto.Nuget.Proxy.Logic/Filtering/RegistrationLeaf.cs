@@ -16,7 +16,12 @@ internal static class RegistrationLeaf
 
     public static string? GetLeafVersion(JsonNode leaf)
     {
-        return VersionListingJson.GetString(GetCatalogEntry(leaf)?["version"]);
+        return GetVersion(GetCatalogEntry(leaf));
+    }
+
+    public static string? GetVersion(JsonObject? catalogEntry)
+    {
+        return VersionListingJson.GetString(catalogEntry?["version"]);
     }
 
     public static bool IsUnlisted(JsonObject? catalogEntry)
