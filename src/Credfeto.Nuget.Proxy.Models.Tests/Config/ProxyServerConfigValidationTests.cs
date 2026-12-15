@@ -195,6 +195,23 @@ public sealed class ProxyServerConfigValidationTests : LoggingTestBase
         Assert.Equal(expected: expected, actual: ProxyServerConfigValidation.MinAgeExemptEntriesAreValid(config));
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, true)]
+    [InlineData(4, false)]
+    [InlineData(-1, false)]
+    public static void MinVulnerabilitySeverityIsDefined_DependsOnSeverity(int severity, bool expected)
+    {
+        ProxyServerConfig config = new()
+        {
+            Filtering = new() { MinVulnerabilitySeverity = (VulnerabilitySeverity)severity },
+        };
+
+        Assert.Equal(expected: expected, actual: ProxyServerConfigValidation.MinVulnerabilitySeverityIsDefined(config));
+    }
+
     [Fact]
     public void IsPlaceholderPublicUrl_IsTrue_ForDefaultConfig()
     {

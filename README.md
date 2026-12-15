@@ -20,18 +20,22 @@ response is passed through exactly as upstream sent it.
       "IncludePreRelease": true,
       "MaxVersions": 0,
       "MinAge": "00:00:00",
-      "MinAgeExempt": []
+      "MinAgeExempt": [],
+      "HideVulnerable": false,
+      "MinVulnerabilitySeverity": "Low"
     }
   }
 }
 ```
 
-| Setting             | Default    | Meaning                                                                                                                                      |
-|---------------------|------------|----------------------------------------------------------------------------------------------------------------------------------------------|
-| `IncludePreRelease` | `true`     | When `false`, pre-release versions (such as `2.0.0-beta.1`) are removed from the listings.                                                   |
-| `MaxVersions`       | `0`        | When greater than `0`, only the highest N versions (after the pre-release and age filtering) are kept. `0` keeps every version.              |
-| `MinAge`            | `00:00:00` | When greater than zero, versions published more recently than this are held back until they are old enough. `00:00:00` keeps every version.  |
-| `MinAgeExempt`      | `[]`       | Package IDs that `MinAge` does not apply to. `IncludePreRelease` and `MaxVersions` still apply to them.                                      |
+| Setting                    | Default    | Meaning                                                                                                                                     |
+|----------------------------|------------|---------------------------------------------------------------------------------------------------------------------------------------------|
+| `IncludePreRelease`        | `true`     | When `false`, pre-release versions (such as `2.0.0-beta.1`) are removed from the listings.                                                  |
+| `MaxVersions`              | `0`        | When greater than `0`, only the highest N versions (after the pre-release and age filtering) are kept. `0` keeps every version.             |
+| `MinAge`                   | `00:00:00` | When greater than zero, versions published more recently than this are held back until they are old enough. `00:00:00` keeps every version. |
+| `MinAgeExempt`             | `[]`       | Package IDs that `MinAge` does not apply to. `IncludePreRelease` and `MaxVersions` still apply to them.                                     |
+| `HideVulnerable`           | `false`    | When `true`, a version with a known vulnerability is hidden if a newer version without one is available.                                    |
+| `MinVulnerabilitySeverity` | `Low`      | The lowest advisory severity that counts as vulnerable: `Low`, `Moderate`, `High` or `Critical`.                                            |
 
 `MinAge` is a .NET `TimeSpan`, written as `days.hours:minutes:seconds`. For example, `"7.00:00:00"` holds back any
 version published in the last 7 days, giving the community time to spot a compromised or broken release before your
@@ -63,7 +67,26 @@ filtered by `IncludePreRelease` and `MaxVersions`.
 }
 ```
 
-A negative `MaxVersions` or `MinAge` stops the server from starting.
+`HideVulnerable` hides versions that have a known vulnerability, read from the `vulnerabilities` advisories upstream
+gives each version in the registration listing. A version only counts as vulnerable when one of its advisories is at
+or above `MinVulnerabilitySeverity`. A vulnerable version is hidden only when a newer version exists that is not
+vulnerable, not a pre-release, listed, not deprecated and old enough for `MinAge`, so a client always has a safe version
+to move to. When every version is vulnerable, or no newer safe version exists yet, the vulnerable versions stay listed,
+so this setting never empties a listing.
+
+```json
+{
+  "Proxy": {
+    "Filtering": {
+      "HideVulnerable": true,
+      "MinVulnerabilitySeverity": "High"
+    }
+  }
+}
+```
+
+A negative `MaxVersions` or `MinAge`, or a `MinVulnerabilitySeverity` that is not `Low`, `Moderate`, `High` or
+`Critical`, stops the server from starting.
 
 A version's age is measured from the `published` date upstream gives it in the registration listing, against the
 proxy's clock when the listing is served. A version exactly `MinAge` old is served. A version with no readable
@@ -80,7 +103,8 @@ Filtering applies to:
 The flat container index carries no publish dates, so `MinAge` applies to it only when the upstream is nuget.org: the
 proxy reads the package's ages from its nuget.org registration index (`/v3/registration5-gz-semver2/{id}/index.json`).
 For any other upstream the flat container index is filtered by `IncludePreRelease` and `MaxVersions` only. If the ages
-cannot be read, the flat container index is returned unfiltered and a warning is logged.
+cannot be read, the flat container index is returned unfiltered and a warning is logged. `HideVulnerable` reads the
+same registration index, so it also applies to the flat container index only when the upstream is nuget.org.
 
 Filtered listings are cached by clients for `JsonMaxAgeSeconds`, the same as other metadata. Package downloads
 (`.nupkg`), registration leaves and search results are not filtered, so a filtered-out version can still be

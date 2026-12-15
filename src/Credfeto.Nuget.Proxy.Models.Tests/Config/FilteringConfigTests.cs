@@ -19,7 +19,20 @@ public sealed class FilteringConfigTests : LoggingTestBase
         Assert.Equal(expected: 0, actual: config.MaxVersions);
         Assert.Equal(expected: TimeSpan.Zero, actual: config.MinAge);
         Assert.Empty(config.MinAgeExempt);
+        Assert.False(config.HideVulnerable, userMessage: "Expected vulnerable versions to be listed by default");
+        Assert.Equal(expected: VulnerabilitySeverity.Low, actual: config.MinVulnerabilitySeverity);
         Assert.False(config.IsEnabled, userMessage: "Expected filtering to be disabled by default");
+    }
+
+    [Fact]
+    public void IsEnabled_IgnoresHideVulnerable()
+    {
+        FilteringConfig config = new() { HideVulnerable = true };
+
+        Assert.False(
+            config.IsEnabled,
+            userMessage: "Expected hiding vulnerable versions alone not to enable filtering"
+        );
     }
 
     [Fact]

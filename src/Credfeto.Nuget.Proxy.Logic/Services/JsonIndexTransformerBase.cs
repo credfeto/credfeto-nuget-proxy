@@ -297,8 +297,8 @@ public abstract class JsonIndexTransformerBase
         in CancellationToken cancellationToken
     )
     {
-        // Flat container listings carry no publish dates or listing status, so both come from the package's
-        // registration index
+        // Flat container listings carry no publish dates, listing status or vulnerabilities, so these come from the
+        // package's registration index
         string? registrationIndexPath = this.GetRegistrationIndexPath(path);
 
         if (registrationIndexPath is null)

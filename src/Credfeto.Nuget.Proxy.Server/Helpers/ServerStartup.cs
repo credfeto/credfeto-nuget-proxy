@@ -137,6 +137,10 @@ internal static class ServerStartup
                 validation: ProxyServerConfigValidation.MinAgeExemptEntriesAreValid,
                 failureMessage: "Proxy:Filtering:MinAgeExempt entries must be a package ID or a prefix ending in '.*'"
             )
+            .Validate(
+                validation: ProxyServerConfigValidation.MinVulnerabilitySeverityIsDefined,
+                failureMessage: "Proxy:Filtering:MinVulnerabilitySeverity must be Low, Moderate, High or Critical"
+            )
             .ValidateOnStart();
 
         builder

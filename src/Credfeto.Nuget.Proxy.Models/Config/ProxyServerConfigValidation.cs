@@ -36,6 +36,11 @@ public static class ProxyServerConfigValidation
         return config.Filtering.MinAgeExempt.TrueForAll(IsValidMinAgeExemptEntry);
     }
 
+    public static bool MinVulnerabilitySeverityIsDefined(ProxyServerConfig config)
+    {
+        return Enum.IsDefined(config.Filtering.MinVulnerabilitySeverity);
+    }
+
     public static bool IsPlaceholderPublicUrl(ProxyServerConfig config)
     {
         return config.PublicUrl == new Uri(PlaceholderPublicUrl);

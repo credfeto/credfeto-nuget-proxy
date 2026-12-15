@@ -24,6 +24,8 @@ public sealed class VersionFilter
 
     public TimeSpan MinAge { get; }
 
+    public bool HideVulnerable => this._config.HideVulnerable;
+
     public bool HasMinAge => this.MinAge > TimeSpan.Zero;
 
     public VersionFilter WithoutMinAge()
@@ -58,6 +60,11 @@ public sealed class VersionFilter
     {
         // A version published exactly MinAge ago is old enough
         return published > cutoff;
+    }
+
+    public bool IsHiddenSeverity(VulnerabilitySeverity severity)
+    {
+        return severity >= this._config.MinVulnerabilitySeverity;
     }
 
     public bool HasEnough(int candidates)
