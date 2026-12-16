@@ -54,7 +54,11 @@ public class NupkgSourceDownloadBenchmark
         };
 
         IOptions<ProxyServerConfig> options = Options.Create(config);
-        IPackageStorage storage = new FileSystemPackageStorage(options, NullLogger<FileSystemPackageStorage>.Instance);
+        IPackageStorage storage = new FileSystemPackageStorage(
+            options,
+            NullLoggerFactory.Instance,
+            NullLogger<FileSystemPackageStorage>.Instance
+        );
         IHttpClientFactory httpClientFactory = new FakeHttpClientFactory(this._payload);
         IPackageDownloader downloader = new PackageDownloader(options, httpClientFactory);
         NupkgSource nupkgSource = new(options, storage, downloader, NullLogger<NupkgSource>.Instance);

@@ -17,19 +17,20 @@ internal sealed class CachingTeeStream : Stream
     )]
     private readonly Stream _source;
 
-    private readonly ILogger _logger;
+    private readonly ILogger<CachingTeeStream> _logger;
     private readonly string _tempPath;
     private readonly string _finalPath;
     private FileStream? _tempFileStream;
     private bool _finalized;
     private bool _cachingAbandoned;
 
-    [SuppressMessage(
-        category: "FunFair.CodeAnalysis",
-        checkId: "FFS0024: ILogger parameters on leaf classes should not be ILogger but ILogger<T>",
-        Justification = "Created by FileSystemPackageStorage rather than resolved, so it logs through the storage's logger"
-    )]
-    public CachingTeeStream(Stream source, FileStream tempFileStream, string tempPath, string finalPath, ILogger logger)
+    public CachingTeeStream(
+        Stream source,
+        FileStream tempFileStream,
+        string tempPath,
+        string finalPath,
+        ILogger<CachingTeeStream> logger
+    )
     {
         this._source = source;
         this._tempFileStream = tempFileStream;

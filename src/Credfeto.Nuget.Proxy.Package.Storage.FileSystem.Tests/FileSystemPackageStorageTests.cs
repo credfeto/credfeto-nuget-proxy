@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Credfeto.Nuget.Proxy.Models.Config;
 using Credfeto.Nuget.Proxy.Package.Storage.Interfaces;
 using FunFair.Test.Common;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -28,6 +29,7 @@ public sealed class FileSystemPackageStorageTests : LoggingFolderCleanupTestBase
 
         this._packageStorage = new FileSystemPackageStorage(
             Options.Create(config),
+            NullLoggerFactory.Instance,
             this.GetTypedLogger<FileSystemPackageStorage>()
         );
     }
@@ -184,7 +186,11 @@ public sealed class FileSystemPackageStorageTests : LoggingFolderCleanupTestBase
             JsonMaxAgeSeconds = 60,
         };
 
-        _ = new FileSystemPackageStorage(Options.Create(config), this.GetTypedLogger<FileSystemPackageStorage>());
+        _ = new FileSystemPackageStorage(
+            Options.Create(config),
+            NullLoggerFactory.Instance,
+            this.GetTypedLogger<FileSystemPackageStorage>()
+        );
     }
 
     [Fact]
@@ -205,7 +211,11 @@ public sealed class FileSystemPackageStorageTests : LoggingFolderCleanupTestBase
             JsonMaxAgeSeconds = 60,
         };
 
-        _ = new FileSystemPackageStorage(Options.Create(config), this.GetTypedLogger<FileSystemPackageStorage>());
+        _ = new FileSystemPackageStorage(
+            Options.Create(config),
+            NullLoggerFactory.Instance,
+            this.GetTypedLogger<FileSystemPackageStorage>()
+        );
 
         Assert.True(
             condition: Directory.Exists(newSubDir),
@@ -416,7 +426,11 @@ public sealed class FileSystemPackageStorageTests : LoggingFolderCleanupTestBase
             JsonMaxAgeSeconds = 60,
         };
 
-        return new FileSystemPackageStorage(Options.Create(config), this.GetTypedLogger<FileSystemPackageStorage>());
+        return new FileSystemPackageStorage(
+            Options.Create(config),
+            NullLoggerFactory.Instance,
+            this.GetTypedLogger<FileSystemPackageStorage>()
+        );
     }
 
     private async Task SaveAndDrainAsync(string sourcePath, byte[] content, CancellationToken cancellationToken)
