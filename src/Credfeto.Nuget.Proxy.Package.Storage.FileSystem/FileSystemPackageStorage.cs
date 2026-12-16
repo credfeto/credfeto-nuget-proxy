@@ -14,12 +14,18 @@ namespace Credfeto.Nuget.Proxy.Package.Storage.FileSystem;
 public sealed class FileSystemPackageStorage : IPackageStorage
 {
     private readonly ILogger<FileSystemPackageStorage> _logger;
+    private readonly ILogger<CachingTeeStream> _teeLogger;
     private readonly string _basePath;
     private readonly string _basePathWithSeparator;
 
-    public FileSystemPackageStorage(IOptions<ProxyServerConfig> config, ILogger<FileSystemPackageStorage> logger)
+    public FileSystemPackageStorage(
+        IOptions<ProxyServerConfig> config,
+        ILoggerFactory loggerFactory,
+        ILogger<FileSystemPackageStorage> logger
+    )
     {
         this._logger = logger;
+        this._teeLogger = loggerFactory.CreateLogger<CachingTeeStream>();
 
         (this._basePath, this._basePathWithSeparator) = PathContainment.CreateBase(config.Value.Packages);
 
@@ -108,7 +114,7 @@ public sealed class FileSystemPackageStorage : IPackageStorage
                 tempFileStream: tempFileStream,
                 tempPath: tempPath,
                 finalPath: packagePath,
-                logger: this._logger
+                logger: this._teeLogger
             );
 
             return ValueTask.FromResult(tee);
