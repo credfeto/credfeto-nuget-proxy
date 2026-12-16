@@ -64,6 +64,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Removed suppressed MA0109 analyzer finding in NugetResources
 - Use ILogger<CachingTeeStream> and remove suppressed FFS0024 in CachingTeeStream
 - Removed suppressed CA2000 in FileSystemPackageStorage by making stream ownership explicit
+- CachingTeeStream now disposes its source stream, removing CA2213 suppression
 ### Deprecated
 ### Removed
 - Serilog.Enrichers.Demystifier as Ben.Demystifier is incompatible with Native AOT
