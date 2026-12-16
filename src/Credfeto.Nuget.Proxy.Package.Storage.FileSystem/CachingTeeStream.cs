@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,11 +9,6 @@ namespace Credfeto.Nuget.Proxy.Package.Storage.FileSystem;
 
 internal sealed class CachingTeeStream : Stream
 {
-    [SuppressMessage(
-        category: "Microsoft.Reliability",
-        checkId: "CA2213: Disposable fields should be disposed",
-        Justification = "Owned by the caller (e.g. UpstreamPackageResponse), which disposes it independently"
-    )]
     private readonly Stream _source;
 
     private readonly ILogger<CachingTeeStream> _logger;
@@ -23,6 +17,7 @@ internal sealed class CachingTeeStream : Stream
     private FileStream? _tempFileStream;
     private bool _finalized;
     private bool _cachingAbandoned;
+    private bool _disposed;
 
     public CachingTeeStream(
         Stream source,
@@ -144,6 +139,11 @@ internal sealed class CachingTeeStream : Stream
             this._tempFileStream = null;
         }
 
+        this.DeleteTempFile();
+    }
+
+    private void DeleteTempFile()
+    {
         try
         {
             File.Delete(this._tempPath);
@@ -158,13 +158,43 @@ internal sealed class CachingTeeStream : Stream
         }
     }
 
-    public override async ValueTask DisposeAsync()
+    private bool IsCachingIncomplete => !this._finalized && !this._cachingAbandoned;
+
+    protected override void Dispose(bool disposing)
     {
-        if (!this._finalized && !this._cachingAbandoned)
+        if (disposing && !this._disposed)
         {
-            await this.AbandonCachingAsync();
+            this._disposed = true;
+
+            if (this.IsCachingIncomplete)
+            {
+                this._cachingAbandoned = true;
+                this._tempFileStream?.Dispose();
+                this._tempFileStream = null;
+                this.DeleteTempFile();
+            }
+
+            this._source.Dispose();
         }
 
+        base.Dispose(disposing);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (!this._disposed)
+        {
+            this._disposed = true;
+
+            if (this.IsCachingIncomplete)
+            {
+                await this.AbandonCachingAsync();
+            }
+
+            await this._source.DisposeAsync();
+        }
+
+        // Stream.DisposeAsync calls Dispose(true), which is a no-op once _disposed is set.
         await base.DisposeAsync();
     }
 }
