@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -78,11 +77,6 @@ public sealed class FileSystemPackageStorage : IPackageStorage
         }
     }
 
-    [SuppressMessage(
-        category: "Microsoft.Reliability",
-        checkId: "CA2000: Dispose objects before losing scope",
-        Justification = "Ownership of the returned tee stream transfers to the caller, who disposes it"
-    )]
     public ValueTask<Stream> SaveFileAsync(
         string sourcePath,
         Stream content,
@@ -100,24 +94,9 @@ public sealed class FileSystemPackageStorage : IPackageStorage
             this.EnsureDirectoryExists(dir);
             string tempPath = Path.Combine(dir, Path.GetRandomFileName());
 
-            FileStream tempFileStream = new(
-                path: tempPath,
-                mode: FileMode.Create,
-                access: FileAccess.Write,
-                share: FileShare.None,
-                bufferSize: 4096,
-                useAsync: true
+            return new ValueTask<Stream>(
+                this.CreateTeeStream(source: content, tempPath: tempPath, finalPath: packagePath)
             );
-
-            Stream tee = new CachingTeeStream(
-                source: content,
-                tempFileStream: tempFileStream,
-                tempPath: tempPath,
-                finalPath: packagePath,
-                logger: this._teeLogger
-            );
-
-            return ValueTask.FromResult(tee);
         }
         catch (Exception exception)
         {
@@ -125,6 +104,26 @@ public sealed class FileSystemPackageStorage : IPackageStorage
 
             return ValueTask.FromResult(content);
         }
+    }
+
+    private Stream CreateTeeStream(Stream source, string tempPath, string finalPath)
+    {
+        FileStream tempFileStream = new(
+            path: tempPath,
+            mode: FileMode.Create,
+            access: FileAccess.Write,
+            share: FileShare.None,
+            bufferSize: 4096,
+            useAsync: true
+        );
+
+        return new CachingTeeStream(
+            source: source,
+            tempFileStream: tempFileStream,
+            tempPath: tempPath,
+            finalPath: finalPath,
+            logger: this._teeLogger
+        );
     }
 
     private void EnsureDirectoryExists(string folder)
