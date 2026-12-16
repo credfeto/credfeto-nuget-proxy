@@ -62,6 +62,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Use shared FunFair test spies for stream and HttpContent in NupkgSourceTests
 - Dependencies - Updated FunFair.Test.Common and Source Generator to 6.4.8.3147
 - Removed suppressed MA0109 analyzer finding in NugetResources
+- Use ILogger<CachingTeeStream> and remove suppressed FFS0024 in CachingTeeStream
 ### Deprecated
 ### Removed
 - Serilog.Enrichers.Demystifier as Ben.Demystifier is incompatible with Native AOT
