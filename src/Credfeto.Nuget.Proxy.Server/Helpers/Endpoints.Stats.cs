@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 namespace Credfeto.Nuget.Proxy.Server.Helpers;
 
-internal static partial class Endpoints
+public static partial class Endpoints
 {
     private static WebApplication ConfigureStatsEndpoints(this WebApplication app)
     {
