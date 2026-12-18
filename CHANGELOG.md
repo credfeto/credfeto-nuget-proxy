@@ -66,6 +66,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Removed suppressed CA2000 in FileSystemPackageStorage by making stream ownership explicit
 - CachingTeeStream now disposes its source stream, removing CA2213 suppression
 - Removed suppressed IL2026/IL3050 findings from the /ping endpoint registration
+- Removed IL2026/IL3050 suppression in generated routes using source-generated JSON for ping
 ### Deprecated
 ### Removed
 - Serilog.Enrichers.Demystifier as Ben.Demystifier is incompatible with Native AOT
