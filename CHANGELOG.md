@@ -40,6 +40,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Benchmark test now runs in-process so the net11.0 toolchain no longer fails the pre-commit build
 - Duplicate logging EventId for CachedPackage - #139
 - Always hide unlisted and deprecated versions from flat-container and registration version listings
+- Corrected the misspelt RepositoryUrl in the Server project
 ### Changed
 - Dependencies - Updated Credfeto.Version.Information.Generator to 1.0.125.1199
 - Dependencies - Updated FunFair.CodeAnalysis to 7.2.0.1978
