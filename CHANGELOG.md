@@ -69,6 +69,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Removed suppressed IL2026/IL3050 findings from the /ping endpoint registration
 - Removed CA2000/CSE007 suppression from Serilog logging configuration in ServerStartup
 - Removed suppressed S3267 in ApiNugetOrgJsonIndexTransformer by simplifying loop with LINQ
+- Removed suppressed RCS1231 in JsonIndexTransformerBase.DoIndexReplacementAsync
 ### Deprecated
 ### Removed
 - Serilog.Enrichers.Demystifier as Ben.Demystifier is incompatible with Native AOT
