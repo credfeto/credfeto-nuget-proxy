@@ -24,6 +24,7 @@ using Microsoft.Extensions.Options;
 using Serilog;
 using Serilog.Configuration;
 using Serilog.Core;
+using Serilog.Extensions.Logging;
 
 namespace Credfeto.Nuget.Proxy.Server.Helpers;
 
@@ -179,20 +180,17 @@ internal static class ServerStartup
         return builder;
     }
 
-    [SuppressMessage(
-        category: "Microsoft.Reliability",
-        checkId: "CA2000:DisposeObjectsBeforeLosingScope",
-        Justification = "Lives for program lifetime"
-    )]
-    [SuppressMessage(
-        category: "SmartAnalyzers.CSharpExtensions.Annotations",
-        checkId: "CSE007:DisposeObjectsBeforeLosingScope",
-        Justification = "Lives for program lifetime"
-    )]
     private static void ConfigureLogging(ILoggingBuilder logger, IConfiguration settings)
     {
         // Every level reaches Serilog, which applies the Logging:LogLevel levels itself (see LoggingConfig).
-        logger.ClearProviders().SetMinimumLevel(LogLevel.Trace).AddSerilog(CreateLogger(settings), dispose: true);
+        logger.ClearProviders().SetMinimumLevel(LogLevel.Trace);
+        logger.Services.AddSingleton(_ => CreateLogger(settings)).AddSingleton<ILoggerProvider>(CreateLoggerProvider);
+    }
+
+    private static SerilogLoggerProvider CreateLoggerProvider(IServiceProvider serviceProvider)
+    {
+        // The container owns and disposes the Logger singleton, so the provider must not dispose it as well.
+        return new(logger: serviceProvider.GetRequiredService<Logger>(), dispose: false);
     }
 
     private static Logger CreateLogger(IConfiguration settings)
