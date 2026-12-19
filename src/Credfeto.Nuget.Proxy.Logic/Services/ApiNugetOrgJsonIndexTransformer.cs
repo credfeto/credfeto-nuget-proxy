@@ -58,7 +58,6 @@ public sealed class ApiNugetOrgJsonIndexTransformer : JsonIndexTransformerBase, 
             jsonDownloader: jsonDownloader,
             currentTimeSource: currentTimeSource,
             statsRecorder: statsRecorder,
-            indexReplacement: true,
             logger: logger
         ) { }
 

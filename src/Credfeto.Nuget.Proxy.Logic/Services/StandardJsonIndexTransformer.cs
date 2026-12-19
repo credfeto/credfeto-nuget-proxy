@@ -1,3 +1,6 @@
+using System.Net.Http.Headers;
+using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Date.Interfaces;
 using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
 using Credfeto.Nuget.Proxy.Models.Config;
@@ -21,9 +24,17 @@ public sealed class StandardJsonIndexTransformer : JsonIndexTransformerBase, IJs
             jsonDownloader: jsonDownloader,
             currentTimeSource: currentTimeSource,
             statsRecorder: statsRecorder,
-            indexReplacement: false,
             logger: logger
         ) { }
+
+    protected override ValueTask<(bool Match, JsonResult? Result)> DoIndexReplacementAsync(
+        string path,
+        ProductInfoHeaderValue? userAgent,
+        CancellationToken cancellationToken
+    )
+    {
+        return ValueTask.FromResult(NoMatch);
+    }
 
     public bool IsNuget => false;
 }
