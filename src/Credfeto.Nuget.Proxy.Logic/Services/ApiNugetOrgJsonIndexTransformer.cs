@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -105,22 +104,19 @@ public sealed class ApiNugetOrgJsonIndexTransformer : JsonIndexTransformerBase, 
         return NeededResources.Contains(value: resource.Type, comparer: StringComparer.Ordinal);
     }
 
-    [SuppressMessage(category: "SonarAnalyzer.CSharp", checkId: "S3267: Use Linq", Justification = "Not Here")]
     private NugetResource RewriteResource(NugetResource resource)
     {
-        foreach (string cleanedUpstreamUrl in CleanedUpstreamUrls)
-        {
-            if (resource.Id.StartsWith(cleanedUpstreamUrl, comparisonType: StringComparison.OrdinalIgnoreCase))
-            {
-                return new(
-                    this.Config.PublicUrl.CleanUri() + resource.Id[cleanedUpstreamUrl.Length..],
-                    type: resource.Type,
-                    comment: resource.Comment
-                );
-            }
-        }
+        string? cleanedUpstreamUrl = CleanedUpstreamUrls.FirstOrDefault(url =>
+            resource.Id.StartsWith(url, comparisonType: StringComparison.OrdinalIgnoreCase)
+        );
 
-        return resource;
+        return cleanedUpstreamUrl is null
+            ? resource
+            : new(
+                this.Config.PublicUrl.CleanUri() + resource.Id[cleanedUpstreamUrl.Length..],
+                type: resource.Type,
+                comment: resource.Comment
+            );
     }
 
     protected override Uri GetRequestUri(string path, string queryString)
