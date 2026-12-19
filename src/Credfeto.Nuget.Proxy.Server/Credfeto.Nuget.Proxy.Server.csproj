@@ -34,7 +34,7 @@
     <PackageTags>Nuget Caching Proxy</PackageTags>
     <PublishAot>true</PublishAot>
     <PublishTrimmed>true</PublishTrimmed>
-    <RepositoryUrl>https://github.com/credfeto/credfeto-nuget-porxy</RepositoryUrl>
+    <RepositoryUrl>https://github.com/credfeto/credfeto-nuget-proxy</RepositoryUrl>
     <RunAOTCompilation>false</RunAOTCompilation>
     <RuntimeIdentifiers>linux-x64</RuntimeIdentifiers>
     <SuppressTrimAnalysisWarnings>false</SuppressTrimAnalysisWarnings>
