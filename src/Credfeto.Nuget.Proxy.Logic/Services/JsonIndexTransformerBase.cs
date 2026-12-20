@@ -2,7 +2,6 @@ using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net;
 using System.Net.Http.Headers;
@@ -27,7 +26,6 @@ public abstract class JsonIndexTransformerBase
     private static readonly string[] VulnerabilityPathPrefixes = ["/v3/vulnerabilities/", "/v3-vulnerabilities/"];
 
     private readonly IJsonDownloader _jsonDownloader;
-    private readonly bool _indexReplacement;
     private readonly ILogger _logger;
     private readonly string _upstreamBaseUrl;
     private readonly ListingFilters _filters;
@@ -39,14 +37,12 @@ public abstract class JsonIndexTransformerBase
         IJsonDownloader jsonDownloader,
         ICurrentTimeSource currentTimeSource,
         IStatsRecorder statsRecorder,
-        bool indexReplacement,
         ILogger logger
     )
     {
         this.Config = config.Value;
         this._jsonDownloader = jsonDownloader;
         this._statsRecorder = statsRecorder;
-        this._indexReplacement = indexReplacement;
         this._logger = logger;
         this._upstreamBaseUrl = CleanUpstreamUrl(this.Config.UpstreamUrls[0]);
 
@@ -90,18 +86,15 @@ public abstract class JsonIndexTransformerBase
         CancellationToken cancellationToken
     )
     {
-        if (this._indexReplacement)
-        {
-            (bool match, JsonResult? result) = await this.DoIndexReplacementAsync(
-                path,
-                userAgent: userAgent,
-                cancellationToken
-            );
+        (bool match, JsonResult? result) = await this.DoIndexReplacementAsync(
+            path,
+            userAgent: userAgent,
+            cancellationToken
+        );
 
-            if (match)
-            {
-                return result;
-            }
+        if (match)
+        {
+            return result;
         }
 
         VersionListingKind kind = GetVersionListingKind(path: path, queryString: queryString);
@@ -131,19 +124,11 @@ public abstract class JsonIndexTransformerBase
         );
     }
 
-    [SuppressMessage(
-        "Roslynator.Analyzers",
-        "RCS1231: Make ref read-only",
-        Justification = "Derived classes need it without in"
-    )]
-    protected virtual ValueTask<(bool Match, JsonResult? Result)> DoIndexReplacementAsync(
+    protected abstract ValueTask<(bool Match, JsonResult? Result)> DoIndexReplacementAsync(
         string path,
         ProductInfoHeaderValue? userAgent,
         CancellationToken cancellationToken
-    )
-    {
-        return ValueTask.FromResult(NoMatch);
-    }
+    );
 
     protected static (bool Match, JsonResult? Result) NoMatch { get; } = (Match: false, Result: null);
 
