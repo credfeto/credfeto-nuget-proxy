@@ -17,6 +17,7 @@ public sealed class StandardJsonIndexTransformer : JsonIndexTransformerBase, IJs
         IJsonDownloader jsonDownloader,
         ICurrentTimeSource currentTimeSource,
         IStatsRecorder statsRecorder,
+        ILoggerFactory loggerFactory,
         ILogger<StandardJsonIndexTransformer> logger
     )
         : base(
@@ -24,6 +25,7 @@ public sealed class StandardJsonIndexTransformer : JsonIndexTransformerBase, IJs
             jsonDownloader: jsonDownloader,
             currentTimeSource: currentTimeSource,
             statsRecorder: statsRecorder,
+            loggerFactory: loggerFactory,
             logger: logger
         ) { }
 

@@ -51,6 +51,7 @@ public sealed class ApiNugetOrgJsonIndexTransformer : JsonIndexTransformerBase, 
         IJsonDownloader jsonDownloader,
         ICurrentTimeSource currentTimeSource,
         IStatsRecorder statsRecorder,
+        ILoggerFactory loggerFactory,
         ILogger<ApiNugetOrgJsonIndexTransformer> logger
     )
         : base(
@@ -58,6 +59,7 @@ public sealed class ApiNugetOrgJsonIndexTransformer : JsonIndexTransformerBase, 
             jsonDownloader: jsonDownloader,
             currentTimeSource: currentTimeSource,
             statsRecorder: statsRecorder,
+            loggerFactory: loggerFactory,
             logger: logger
         ) { }
 

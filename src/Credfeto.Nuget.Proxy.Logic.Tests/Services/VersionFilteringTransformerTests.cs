@@ -10,6 +10,7 @@ using Credfeto.Nuget.Proxy.Logic.Services;
 using Credfeto.Nuget.Proxy.Models.Config;
 using Credfeto.Nuget.Proxy.Stats.Interfaces;
 using FunFair.Test.Common;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -852,6 +853,7 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
                 this._jsonDownloader,
                 this._currentTimeSource,
                 this._statsRecorder,
+                NullLoggerFactory.Instance,
                 this.GetTypedLogger<ApiNugetOrgJsonIndexTransformer>()
             )
             : new StandardJsonIndexTransformer(
@@ -859,6 +861,7 @@ public sealed class VersionFilteringTransformerTests : LoggingTestBase
                 this._jsonDownloader,
                 this._currentTimeSource,
                 this._statsRecorder,
+                NullLoggerFactory.Instance,
                 this.GetTypedLogger<StandardJsonIndexTransformer>()
             );
 

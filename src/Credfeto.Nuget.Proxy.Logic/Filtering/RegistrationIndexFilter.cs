@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
@@ -18,20 +17,15 @@ public sealed class RegistrationIndexFilter
 {
     private readonly ICurrentTimeSource _currentTimeSource;
     private readonly VersionFilter _filter;
-    private readonly ILogger _logger;
+    private readonly ILogger<RegistrationIndexFilter> _logger;
     private readonly RegistrationPageReader _pageReader;
 
-    [SuppressMessage(
-        category: "FunFair.CodeAnalysis",
-        checkId: "FFS0024: ILogger parameters on leaf classes should not be ILogger but ILogger<T>",
-        Justification = "Created by each transformer rather than resolved, so it logs through the transformer's logger"
-    )]
     public RegistrationIndexFilter(
         VersionFilter filter,
         IJsonDownloader jsonDownloader,
         ICurrentTimeSource currentTimeSource,
         string upstreamBaseUrl,
-        ILogger logger
+        ILogger<RegistrationIndexFilter> logger
     )
     {
         this._filter = filter;

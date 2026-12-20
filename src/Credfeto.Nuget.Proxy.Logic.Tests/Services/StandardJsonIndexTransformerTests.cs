@@ -7,6 +7,7 @@ using Credfeto.Nuget.Proxy.Index.Transformer.Interfaces;
 using Credfeto.Nuget.Proxy.Models.Config;
 using Credfeto.Nuget.Proxy.Stats.Interfaces;
 using FunFair.Test.Common;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using Xunit;
@@ -34,6 +35,7 @@ public sealed class StandardJsonIndexTransformerTests : LoggingTestBase
             this._jsonDownloader,
             GetSubstitute<ICurrentTimeSource>(),
             GetSubstitute<IStatsRecorder>(),
+            NullLoggerFactory.Instance,
             this.GetTypedLogger<Credfeto.Nuget.Proxy.Logic.Services.StandardJsonIndexTransformer>()
         );
     }
@@ -203,6 +205,7 @@ public sealed class StandardJsonIndexTransformerTests : LoggingTestBase
             downloader,
             GetSubstitute<ICurrentTimeSource>(),
             GetSubstitute<IStatsRecorder>(),
+            NullLoggerFactory.Instance,
             this.GetTypedLogger<Credfeto.Nuget.Proxy.Logic.Services.StandardJsonIndexTransformer>()
         );
 

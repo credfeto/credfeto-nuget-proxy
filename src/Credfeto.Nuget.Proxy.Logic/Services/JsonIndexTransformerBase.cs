@@ -37,6 +37,7 @@ public abstract class JsonIndexTransformerBase
         IJsonDownloader jsonDownloader,
         ICurrentTimeSource currentTimeSource,
         IStatsRecorder statsRecorder,
+        ILoggerFactory loggerFactory,
         ILogger logger
     )
     {
@@ -46,23 +47,28 @@ public abstract class JsonIndexTransformerBase
         this._logger = logger;
         this._upstreamBaseUrl = CleanUpstreamUrl(this.Config.UpstreamUrls[0]);
 
+        ILogger<RegistrationIndexFilter> registrationIndexFilterLogger =
+            loggerFactory.CreateLogger<RegistrationIndexFilter>();
         VersionFilter versionFilter = new(this.Config.Filtering);
         this._filters = this.CreateFilters(
             versionFilter: versionFilter,
             jsonDownloader: jsonDownloader,
-            currentTimeSource: currentTimeSource
+            currentTimeSource: currentTimeSource,
+            logger: registrationIndexFilterLogger
         );
         this._minAgeExemptFilters = this.CreateFilters(
             versionFilter: versionFilter.WithoutMinAge(),
             jsonDownloader: jsonDownloader,
-            currentTimeSource: currentTimeSource
+            currentTimeSource: currentTimeSource,
+            logger: registrationIndexFilterLogger
         );
     }
 
     private ListingFilters CreateFilters(
         VersionFilter versionFilter,
         IJsonDownloader jsonDownloader,
-        ICurrentTimeSource currentTimeSource
+        ICurrentTimeSource currentTimeSource,
+        ILogger<RegistrationIndexFilter> logger
     )
     {
         return new(
@@ -72,7 +78,7 @@ public abstract class JsonIndexTransformerBase
                 jsonDownloader: jsonDownloader,
                 currentTimeSource: currentTimeSource,
                 upstreamBaseUrl: this._upstreamBaseUrl,
-                logger: this._logger
+                logger: logger
             )
         );
     }

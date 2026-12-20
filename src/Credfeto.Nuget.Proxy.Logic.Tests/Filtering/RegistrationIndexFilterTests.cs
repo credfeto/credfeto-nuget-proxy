@@ -45,7 +45,7 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
     private readonly List<string> _heldBackVersions;
     private readonly IJsonDownloader _jsonDownloader;
     private readonly List<string> _loggedEvents;
-    private readonly ILogger _logger;
+    private readonly ILogger<RegistrationIndexFilter> _logger;
 
     public RegistrationIndexFilterTests(ITestOutputHelper output)
         : base(output)
@@ -53,7 +53,7 @@ public sealed class RegistrationIndexFilterTests : LoggingTestBase
         this._jsonDownloader = GetSubstitute<IJsonDownloader>();
         this._currentTimeSource = GetSubstitute<ICurrentTimeSource>();
         this._currentTimeSource.UtcNow().Returns(Now);
-        this._logger = GetSubstitute<ILogger>();
+        this._logger = GetSubstitute<ILogger<RegistrationIndexFilter>>();
 
         // Sort order: call order
         this._heldBackVersions = [];
