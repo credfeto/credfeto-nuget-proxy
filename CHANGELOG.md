@@ -70,7 +70,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Removed CA2000/CSE007 suppression from Serilog logging configuration in ServerStartup
 - Removed suppressed S3267 in ApiNugetOrgJsonIndexTransformer by simplifying loop with LINQ
 - Removed suppressed RCS1231 in JsonIndexTransformerBase.DoIndexReplacementAsync
-- RegistrationIndexFilter uses a typed ILogger, removing the FFS0024 suppression (#163)
+- Registration index filtering logs through a typed logger, removing the FFS0024 suppression (#163)
 ### Deprecated
 ### Removed
 - Serilog.Enrichers.Demystifier as Ben.Demystifier is incompatible with Native AOT
