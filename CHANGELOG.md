@@ -73,6 +73,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Registration index filtering logs through a typed logger, removing the FFS0024 suppression (#163)
 - Removed suppressed CS0164 in generated RegexGenerator code
 - Removed suppressed MA0045 in StatsStore by loading stats asynchronously (#183)
+- Removed suppressed IL2026/IL3050 findings from ServerStartup options binding (#174)
 ### Deprecated
 ### Removed
 - Serilog.Enrichers.Demystifier as Ben.Demystifier is incompatible with Native AOT
