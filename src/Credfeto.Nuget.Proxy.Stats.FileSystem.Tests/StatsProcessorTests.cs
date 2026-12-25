@@ -48,18 +48,22 @@ public sealed class StatsProcessorTests : LoggingFolderCleanupTestBase
         this._statsFolder = Path.Combine(path1: this.TempFolder, path2: "stats");
     }
 
-    private StatsStore CreateStore(bool enabled = true)
+    private async ValueTask<StatsStore> CreateStoreAsync(bool enabled = true)
     {
         ProxyServerConfig config = new()
         {
             Stats = new() { Enabled = enabled, Path = this._statsFolder },
         };
 
-        return new(
+        StatsStore store = new(
             config: Options.Create(config),
             currentTimeSource: this._currentTimeSource,
             logger: this.GetTypedLogger<StatsStore>()
         );
+
+        await store.LoadAsync(this.CancellationToken());
+
+        return store;
     }
 
     private StatsProcessor CreateProcessor(StatsStore store)
@@ -76,7 +80,7 @@ public sealed class StatsProcessorTests : LoggingFolderCleanupTestBase
     public async Task ProcessAsync_LooksUpPendingVersionsAndSavesTheirStatusAsync()
     {
         CancellationToken cancellationToken = this.CancellationToken();
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "example", version: "1.0.0");
         this._packageStatusLookup.LookupAsync(
                 packageId: "example",
@@ -105,7 +109,7 @@ public sealed class StatsProcessorTests : LoggingFolderCleanupTestBase
     public async Task ProcessAsync_LooksUpAtMostTheConfiguredNumberOfPackagesAsync()
     {
         CancellationToken cancellationToken = this.CancellationToken();
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
 
         for (int index = 0; index <= StatsProcessor.MAX_PACKAGES_PER_PASS; ++index)
         {
@@ -138,7 +142,7 @@ public sealed class StatsProcessorTests : LoggingFolderCleanupTestBase
     public async Task ProcessAsync_LookupFails_LeavesStatusUnknownAndCarriesOnAsync()
     {
         CancellationToken cancellationToken = this.CancellationToken();
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "broken", version: "1.0.0");
         store.RecordServed(packageId: "working", version: "1.0.0");
         this._packageStatusLookup.LookupAsync(
@@ -177,7 +181,7 @@ public sealed class StatsProcessorTests : LoggingFolderCleanupTestBase
     [Fact]
     public async Task ProcessAsync_Cancelled_PropagatesTheCancellationAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "example", version: "1.0.0");
         this._packageStatusLookup.LookupAsync(
                 packageId: Arg.Any<string>(),
@@ -198,7 +202,7 @@ public sealed class StatsProcessorTests : LoggingFolderCleanupTestBase
     public async Task ProcessAsync_LookupTimesOut_LeavesStatusUnknownAndCarriesOnAsync()
     {
         CancellationToken cancellationToken = this.CancellationToken();
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "example", version: "1.0.0");
 
         // HttpClient reports a request timeout as a TaskCanceledException even though the caller did not cancel
@@ -219,7 +223,7 @@ public sealed class StatsProcessorTests : LoggingFolderCleanupTestBase
     [Fact]
     public async Task ProcessAsync_Disabled_DoesNotLookUpAnythingAsync()
     {
-        StatsStore store = this.CreateStore(enabled: false);
+        StatsStore store = await this.CreateStoreAsync(enabled: false);
 
         await this.CreateProcessor(store).ProcessAsync(this.CancellationToken());
 
