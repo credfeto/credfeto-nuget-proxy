@@ -56,7 +56,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
 
     private string StatsFile => Path.Combine(path1: this._statsFolder, path2: StatsStore.FILE_NAME);
 
-    private StatsStore CreateStore(bool enabled = true, string? folder = null)
+    private StatsStore CreateUnloadedStore(bool enabled = true, string? folder = null)
     {
         ProxyServerConfig config = new()
         {
@@ -74,15 +74,24 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
         );
     }
 
+    private async ValueTask<StatsStore> CreateStoreAsync(bool enabled = true, string? folder = null)
+    {
+        StatsStore store = this.CreateUnloadedStore(enabled: enabled, folder: folder);
+
+        await store.LoadAsync(this.CancellationToken());
+
+        return store;
+    }
+
     private void SetNow(in DateTimeOffset now)
     {
         this._currentTimeSource.UtcNow().Returns(now);
     }
 
     [Fact]
-    public void RecordServed_SameVersionTwice_CountsBothDownloadsWithFirstAndLastServed()
+    public async Task RecordServed_SameVersionTwice_CountsBothDownloadsWithFirstAndLastServedAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
 
         store.RecordServed(packageId: "Example.Package", version: "1.0.0-Beta");
         DateTimeOffset later = Start.AddHours(2);
@@ -100,9 +109,9 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
-    public void RecordServed_DifferentVersions_AreSortedByPackageThenVersion()
+    public async Task RecordServed_DifferentVersions_AreSortedByPackageThenVersionAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
 
         store.RecordServed(packageId: "zeta", version: "1.0.0");
         store.RecordServed(packageId: "alpha", version: "2.0.0");
@@ -119,9 +128,9 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
-    public void RecordFiltered_AccumulatesResponsesAndVersionsRemoved()
+    public async Task RecordFiltered_AccumulatesResponsesAndVersionsRemovedAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
 
         store.RecordFiltered(packageId: "Example.Package", versionsRemoved: 3);
         DateTimeOffset later = Start.AddMinutes(5);
@@ -138,9 +147,9 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    public void RecordFiltered_NothingRemoved_IsNotCounted(int versionsRemoved)
+    public async Task RecordFiltered_NothingRemoved_IsNotCountedAsync(int versionsRemoved)
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
 
         store.RecordFiltered(packageId: "example.package", versionsRemoved: versionsRemoved);
 
@@ -148,9 +157,9 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
-    public void RecordFiltered_FilteredPackagesAreSortedByPackage()
+    public async Task RecordFiltered_FilteredPackagesAreSortedByPackageAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
 
         store.RecordFiltered(packageId: "zeta", versionsRemoved: 1);
         store.RecordFiltered(packageId: "alpha", versionsRemoved: 1);
@@ -165,7 +174,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     [Fact]
     public async Task Disabled_RecordsNothingAndWritesNothingAsync()
     {
-        StatsStore store = this.CreateStore(enabled: false);
+        StatsStore store = await this.CreateStoreAsync(enabled: false);
 
         store.RecordServed(packageId: "example.package", version: "1.0.0");
         store.RecordFiltered(packageId: "example.package", versionsRemoved: 2);
@@ -182,9 +191,9 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
-    public void GetStats_VulnerableOnly_ReturnsOnlyVulnerableVersions()
+    public async Task GetStats_VulnerableOnly_ReturnsOnlyVulnerableVersionsAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "bad", version: "1.0.0");
         store.RecordServed(packageId: "good", version: "1.0.0");
         store.RecordServed(packageId: "unknown", version: "1.0.0");
@@ -210,9 +219,9 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
-    public void GetStats_Since_ExcludesEntriesLastSeenBeforeTheWindow()
+    public async Task GetStats_Since_ExcludesEntriesLastSeenBeforeTheWindowAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "old", version: "1.0.0");
         store.RecordFiltered(packageId: "old", versionsRemoved: 1);
 
@@ -232,9 +241,9 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
-    public void RecordServed_AtCapacity_IgnoresNewVersionsButStillCountsExistingOnes()
+    public async Task RecordServed_AtCapacity_IgnoresNewVersionsButStillCountsExistingOnesAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
 
         for (int index = 0; index < StatsStore.MAX_ENTRIES; ++index)
         {
@@ -256,9 +265,9 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
-    public void RecordFiltered_AtCapacity_IgnoresNewPackagesButStillCountsExistingOnes()
+    public async Task RecordFiltered_AtCapacity_IgnoresNewPackagesButStillCountsExistingOnesAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
 
         for (int index = 0; index < StatsStore.MAX_ENTRIES; ++index)
         {
@@ -280,9 +289,9 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
-    public void PendingStatusChecks_NewVersions_AreGroupedByPackageAndLimited()
+    public async Task PendingStatusChecks_NewVersions_AreGroupedByPackageAndLimitedAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "beta", version: "2.0.0");
         store.RecordServed(packageId: "beta", version: "1.0.0");
         store.RecordServed(packageId: "alpha", version: "1.0.0");
@@ -306,9 +315,9 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
-    public void PendingStatusChecks_KnownStatus_IsRefreshedAfterADay()
+    public async Task PendingStatusChecks_KnownStatus_IsRefreshedAfterADayAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "known", version: "1.0.0");
         store.SetStatus(
             check: new(PackageId: "known", Versions: ["1.0.0"]),
@@ -321,9 +330,9 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
-    public void PendingStatusChecks_UnknownStatus_IsRetriedAfterAnHour()
+    public async Task PendingStatusChecks_UnknownStatus_IsRetriedAfterAnHourAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "unknown", version: "1.0.0");
         store.SetStatus(
             check: new(PackageId: "unknown", Versions: ["1.0.0"]),
@@ -336,9 +345,9 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
-    public void SetStatus_VersionMissingFromLookup_IsRecordedAsUnknown()
+    public async Task SetStatus_VersionMissingFromLookup_IsRecordedAsUnknownAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "example", version: "1.0.0");
         store.RecordServed(packageId: "example", version: "2.0.0");
         store.SetStatus(
@@ -374,9 +383,9 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
-    public void SetStatus_VersionNotRecorded_IsIgnored()
+    public async Task SetStatus_VersionNotRecorded_IsIgnoredAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
 
         store.SetStatus(
             check: new(PackageId: "example", Versions: ["1.0.0"]),
@@ -391,7 +400,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     public async Task FlushAsync_ThenRestart_KeepsEveryRecordedValueAsync()
     {
         CancellationToken cancellationToken = this.CancellationToken();
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "example", version: "1.0.0");
         store.RecordServed(packageId: "example", version: "1.0.0");
         store.RecordFiltered(packageId: "example", versionsRemoved: 3);
@@ -407,7 +416,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
 
         await store.FlushAsync(cancellationToken);
 
-        StatsStore restarted = this.CreateStore();
+        StatsStore restarted = await this.CreateStoreAsync();
         StatsResponse after = restarted.GetStats(vulnerableOnly: false, since: null);
 
         Assert.Equal(expected: before.Versions, actual: after.Versions);
@@ -419,7 +428,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     public async Task FlushAsync_WritesSchemaVersionAndSeverityAsTextAsync()
     {
         CancellationToken cancellationToken = this.CancellationToken();
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "example", version: "1.0.0");
         store.SetStatus(
             check: new(PackageId: "example", Versions: ["1.0.0"]),
@@ -449,7 +458,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     [Fact]
     public async Task FlushAsync_NothingChanged_DoesNotWriteAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
 
         await store.FlushAsync(this.CancellationToken());
 
@@ -468,7 +477,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
         }
 
         CancellationToken cancellationToken = this.CancellationToken();
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "example", version: "1.0.0");
 
         File.SetUnixFileMode(path: this._statsFolder, mode: UnixFileMode.UserRead | UnixFileMode.UserExecute);
@@ -495,7 +504,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     [Fact]
     public async Task FlushAsync_AfterACancelledWrite_SavesOnTheNextFlushAsync()
     {
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "example", version: "1.0.0");
 
         using (CancellationTokenSource cancelled = new())
@@ -517,7 +526,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     public async Task FlushAsync_TempFileCannotBeCleanedUp_StillReportsTheFailedWriteAsync()
     {
         CancellationToken cancellationToken = this.CancellationToken();
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "example", version: "1.0.0");
 
         // A file where the stats folder should be makes both creating and deleting the temp file fail
@@ -548,7 +557,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
             destFileName: this.StatsFile
         );
 
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         StatsResponse stats = store.GetStats(vulnerableOnly: false, since: null);
 
         Assert.Collection(stats.Versions, AssertUncheckedVersionFromV1File, AssertVulnerableVersionFromV1File);
@@ -558,7 +567,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
         store.RecordServed(packageId: "example.vulnerable", version: "1.2.3");
         await store.FlushAsync(cancellationToken);
 
-        StatsStore restarted = this.CreateStore();
+        StatsStore restarted = await this.CreateStoreAsync();
         StatsResponse reloaded = restarted.GetStats(vulnerableOnly: false, since: null);
         Assert.Equal(expected: 2, actual: reloaded.Versions.Count);
         Assert.Equal(expected: 43, actual: reloaded.Versions[1].Downloads);
@@ -617,7 +626,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
         Directory.CreateDirectory(this._statsFolder);
         await File.WriteAllTextAsync(path: this.StatsFile, contents: content, cancellationToken: cancellationToken);
 
-        StatsStore store = this.CreateStore();
+        StatsStore store = await this.CreateStoreAsync();
         store.RecordServed(packageId: "example", version: "1.0.0");
         await store.FlushAsync(cancellationToken);
 
@@ -636,11 +645,49 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
         await File.WriteAllTextAsync(path: blocker, contents: "not a folder", cancellationToken: cancellationToken);
         string folder = Path.Combine(path1: blocker, path2: "stats");
 
-        StatsStore store = this.CreateStore(folder: folder);
+        StatsStore store = await this.CreateStoreAsync(folder: folder);
         store.RecordServed(packageId: "example", version: "1.0.0");
         await store.FlushAsync(cancellationToken);
 
         Assert.Single(store.GetStats(vulnerableOnly: false, since: null).Versions);
         Assert.False(condition: Directory.Exists(folder), userMessage: "The stats folder cannot exist under a file");
+    }
+
+    private void CopyV1StatsFile()
+    {
+        Directory.CreateDirectory(this._statsFolder);
+        File.Copy(
+            sourceFileName: Path.Combine(path1: AppContext.BaseDirectory, path2: "TestData", path3: "stats-v1.json"),
+            destFileName: this.StatsFile
+        );
+    }
+
+    [Fact]
+    public async Task FlushAsync_BeforeLoad_DoesNotOverwriteTheSavedFileAsync()
+    {
+        CancellationToken cancellationToken = this.CancellationToken();
+        this.CopyV1StatsFile();
+        string saved = await File.ReadAllTextAsync(path: this.StatsFile, cancellationToken: cancellationToken);
+
+        StatsStore store = this.CreateUnloadedStore();
+        store.RecordServed(packageId: "example", version: "1.0.0");
+        await store.FlushAsync(cancellationToken);
+
+        string after = await File.ReadAllTextAsync(path: this.StatsFile, cancellationToken: cancellationToken);
+        Assert.Equal(expected: saved, actual: after);
+    }
+
+    [Fact]
+    public async Task LoadAsync_CalledAgain_KeepsValuesRecordedSinceTheFirstLoadAsync()
+    {
+        this.CopyV1StatsFile();
+
+        StatsStore store = await this.CreateStoreAsync();
+        store.RecordServed(packageId: "example.vulnerable", version: "1.2.3");
+
+        await store.LoadAsync(this.CancellationToken());
+
+        IReadOnlyList<PackageVersionStats> versions = store.GetStats(vulnerableOnly: false, since: null).Versions;
+        Assert.Equal(expected: 43, actual: versions[1].Downloads);
     }
 }

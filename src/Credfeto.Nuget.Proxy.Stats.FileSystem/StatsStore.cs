@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -33,12 +32,16 @@ public sealed class StatsStore : IStatsRecorder, IStatsReader
     private readonly ICurrentTimeSource _currentTimeSource;
     private readonly string _fileName;
     private readonly Dictionary<string, FilterEntry> _filters;
+    private readonly string _folder;
     private readonly ILogger<StatsStore> _logger;
     private readonly Lock _sync;
     private readonly Dictionary<VersionKey, VersionEntry> _versions;
 
     private bool _dirty;
-    private readonly bool _writable;
+    private bool _loaded;
+
+    // Stays false until a load succeeds, so a file that could not be read is never overwritten
+    private bool _writable;
 
     public StatsStore(
         IOptions<ProxyServerConfig> config,
@@ -54,12 +57,8 @@ public sealed class StatsStore : IStatsRecorder, IStatsReader
 
         StatsConfig stats = config.Value.Stats;
         this.Enabled = stats.Enabled;
+        this._folder = stats.Path;
         this._fileName = Path.Combine(path1: stats.Path, path2: FILE_NAME);
-
-        if (this.Enabled)
-        {
-            this._writable = this.Load(folder: stats.Path);
-        }
     }
 
     public bool Enabled { get; }
@@ -307,20 +306,39 @@ public sealed class StatsStore : IStatsRecorder, IStatsReader
         }
     }
 
-    [SuppressMessage(
-        category: "Meziantou.Analyzer",
-        checkId: "MA0045: Use async overload",
-        Justification = "Runs once from the constructor at startup, which cannot await"
-    )]
-    private bool Load(string folder)
+    public async ValueTask LoadAsync(CancellationToken cancellationToken)
+    {
+        if (!this.Enabled)
+        {
+            return;
+        }
+
+        lock (this._sync)
+        {
+            if (this._loaded)
+            {
+                return;
+            }
+        }
+
+        bool writable = await this.LoadFileAsync(cancellationToken);
+
+        lock (this._sync)
+        {
+            this._writable = writable;
+            this._loaded = true;
+        }
+    }
+
+    private async ValueTask<bool> LoadFileAsync(CancellationToken cancellationToken)
     {
         try
         {
-            Directory.CreateDirectory(folder);
+            Directory.CreateDirectory(this._folder);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            this._logger.FolderCreationFailed(folder: folder, message: exception.Message, exception: exception);
+            this._logger.FolderCreationFailed(folder: this._folder, message: exception.Message, exception: exception);
 
             return false;
         }
@@ -335,7 +353,7 @@ public sealed class StatsStore : IStatsRecorder, IStatsReader
         try
         {
             file = JsonSerializer.Deserialize(
-                utf8Json: File.ReadAllBytes(this._fileName),
+                utf8Json: await File.ReadAllBytesAsync(path: this._fileName, cancellationToken: cancellationToken),
                 jsonTypeInfo: StatsFileJsonContext.Default.StatsFile
             );
         }
@@ -366,7 +384,10 @@ public sealed class StatsStore : IStatsRecorder, IStatsReader
             return false;
         }
 
-        this.Populate(file);
+        lock (this._sync)
+        {
+            this.Populate(file);
+        }
 
         return true;
     }
