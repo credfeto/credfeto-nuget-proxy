@@ -46,14 +46,14 @@ internal static partial class NupkgPath
     }
 
     [GeneratedRegex(
-        pattern: @"^/(?:[^/]+/)*(?<id>[^/]+)/(?<version>[^/]+)/(?<file>[^/]+)\.nupkg$",
+        pattern: @"^/(?:[^/]+/)*?(?<id>[^/]+)/(?<version>[^/]+)/(?<file>[^/]+)\.nupkg$",
         options: OPTIONS,
         matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
     )]
     private static partial Regex PackagePath();
 
     [GeneratedRegex(
-        pattern: @"^\d+(?:\.\d+){1,3}(?:-[0-9a-z-]+(?:\.[0-9a-z-]+)*)?$",
+        pattern: @"^\d+(?:\.\d+){1,3}(?:-[0-9a-z-]+(?:\.[0-9a-z-]+)*?)?$",
         options: OPTIONS,
         matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
     )]

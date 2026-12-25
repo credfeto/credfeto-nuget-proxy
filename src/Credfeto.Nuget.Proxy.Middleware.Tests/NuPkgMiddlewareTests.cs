@@ -243,6 +243,10 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
     [InlineData("/v3-flatcontainer/example/1.0.0-beta.1/example.1.0.0-beta.1.nupkg", "example", "1.0.0-beta.1")]
     [InlineData("/v3-flatcontainer/example/1.0.0/Example.1.0.0.nupkg", "example", "1.0.0")]
     [InlineData("/example/1.2.3.4/example.1.2.3.4.nupkg", "example", "1.2.3.4")]
+    [InlineData("/a/b/c/example/1.0.0/example.1.0.0.nupkg", "example", "1.0.0")]
+    [InlineData("/v3-flatcontainer/example/1.0/example.1.0.nupkg", "example", "1.0")]
+    [InlineData("/v3-flatcontainer/example/1.0.0-rc.1.2/example.1.0.0-rc.1.2.nupkg", "example", "1.0.0-rc.1.2")]
+    [InlineData("/v3-flatcontainer/example/1.0.0-RC-1/example.1.0.0-rc-1.nupkg", "example", "1.0.0-RC-1")]
     public async Task InvokeAsync_RecordsServedVersion_WhenPackageIsServedAsync(
         string path,
         string expectedPackageId,
@@ -274,6 +278,10 @@ public sealed class NuPkgMiddlewareTests : LoggingTestBase
     [InlineData("/v3-flatcontainer/example/1/example.1.nupkg")]
     [InlineData("/v3-flatcontainer/ex%20ample/1.0.0/ex%20ample.1.0.0.nupkg")]
     [InlineData("/v3-flatcontainer/example/1.0.0/example.1.0.0.nupkg.sha512")]
+    [InlineData("/v3-flatcontainer/example/1.2.3.4.5/example.1.2.3.4.5.nupkg")]
+    [InlineData("/v3-flatcontainer/example/1.0.0-beta./example.1.0.0-beta..nupkg")]
+    [InlineData("/v3-flatcontainer/example/1.0.0-beta..1/example.1.0.0-beta..1.nupkg")]
+    [InlineData("/v3-flatcontainer/example/1.0.0-/example.1.0.0-.nupkg")]
     public async Task InvokeAsync_DoesNotRecordServedVersion_WhenPathIsNotAPackageVersionAsync(string path)
     {
         CancellationToken cancellationToken = this.CancellationToken();

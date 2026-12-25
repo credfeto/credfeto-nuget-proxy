@@ -15,6 +15,6 @@ public static partial class PackageIds
         return PackageId().IsMatch(packageId);
     }
 
-    [GeneratedRegex(pattern: @"^\w+(?:[.-]\w+)*$", options: OPTIONS, matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS)]
+    [GeneratedRegex(pattern: @"^\w+(?:[.-]\w+)*?$", options: OPTIONS, matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS)]
     private static partial Regex PackageId();
 }
