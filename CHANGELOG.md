@@ -71,6 +71,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Removed suppressed S3267 in ApiNugetOrgJsonIndexTransformer by simplifying loop with LINQ
 - Removed suppressed RCS1231 in JsonIndexTransformerBase.DoIndexReplacementAsync
 - Registration index filtering logs through a typed logger, removing the FFS0024 suppression (#163)
+- Removed suppressed CS0164 in generated RegexGenerator code
 ### Deprecated
 ### Removed
 - Serilog.Enrichers.Demystifier as Ben.Demystifier is incompatible with Native AOT
