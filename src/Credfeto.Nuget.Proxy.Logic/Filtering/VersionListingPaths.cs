@@ -63,21 +63,21 @@ public static partial class VersionListingPaths
     }
 
     [GeneratedRegex(
-        pattern: @"^/(?:[^/]+/)*[^/]*flatcontainer/(?<id>[^/]+)/index\.json$",
+        pattern: @"^/(?:[^/]+/)*?[^/]*flatcontainer/(?<id>[^/]+)/index\.json$",
         options: OPTIONS,
         matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
     )]
     private static partial Regex FlatContainerIndex();
 
     [GeneratedRegex(
-        pattern: @"^/(?:[^/]+/)*registration[^/]*/(?<id>[^/]+)/index\.json$",
+        pattern: @"^/(?:[^/]+/)*?registration[^/]*/(?<id>[^/]+)/index\.json$",
         options: OPTIONS,
         matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
     )]
     private static partial Regex RegistrationIndex();
 
     [GeneratedRegex(
-        pattern: @"^(?<package>/(?:[^/]+/)*registration[^/]*/(?<id>[^/]+))/page/[^/]+/[^/]+\.json$",
+        pattern: @"^(?<package>/(?:[^/]+/)*?registration[^/]*/(?<id>[^/]+))/page/[^/]+/[^/]+\.json$",
         options: OPTIONS,
         matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
     )]
