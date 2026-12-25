@@ -540,7 +540,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
         await store.FlushAsync(cancellationToken);
 
         File.Delete(this._statsFolder);
-        Directory.CreateDirectory(this._statsFolder);
+        _ = Directory.CreateDirectory(this._statsFolder);
 
         await store.FlushAsync(cancellationToken);
 
@@ -551,7 +551,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     public async Task Load_PreviousSchemaVersionFile_KeepsEveryValueAsync()
     {
         CancellationToken cancellationToken = this.CancellationToken();
-        Directory.CreateDirectory(this._statsFolder);
+        _ = Directory.CreateDirectory(this._statsFolder);
         File.Copy(
             sourceFileName: Path.Combine(path1: AppContext.BaseDirectory, path2: "TestData", path3: "stats-v1.json"),
             destFileName: this.StatsFile
@@ -623,7 +623,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
     public async Task Load_UnreadableOrUnsupportedFile_IsNeverOverwrittenAsync(string content)
     {
         CancellationToken cancellationToken = this.CancellationToken();
-        Directory.CreateDirectory(this._statsFolder);
+        _ = Directory.CreateDirectory(this._statsFolder);
         await File.WriteAllTextAsync(path: this.StatsFile, contents: content, cancellationToken: cancellationToken);
 
         StatsStore store = await this.CreateStoreAsync();
@@ -655,7 +655,7 @@ public sealed class StatsStoreTests : LoggingFolderCleanupTestBase
 
     private void CopyV1StatsFile()
     {
-        Directory.CreateDirectory(this._statsFolder);
+        _ = Directory.CreateDirectory(this._statsFolder);
         File.Copy(
             sourceFileName: Path.Combine(path1: AppContext.BaseDirectory, path2: "TestData", path3: "stats-v1.json"),
             destFileName: this.StatsFile

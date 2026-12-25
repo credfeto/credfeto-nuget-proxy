@@ -147,7 +147,7 @@ public sealed class FileSystemPackageStorageTests : LoggingFolderCleanupTestBase
         CancellationToken cancellationToken = this.CancellationToken();
 
         string subDir = Path.Combine(path1: this.TempFolder, path2: "readonly-dir");
-        Directory.CreateDirectory(subDir);
+        _ = Directory.CreateDirectory(subDir);
         File.SetUnixFileMode(path: subDir, mode: UnixFileMode.UserRead | UnixFileMode.UserExecute);
 
         try

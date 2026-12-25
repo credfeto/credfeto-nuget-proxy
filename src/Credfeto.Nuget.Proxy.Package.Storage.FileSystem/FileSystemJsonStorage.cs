@@ -373,7 +373,7 @@ public sealed class FileSystemJsonStorage : IJsonStorage
     {
         try
         {
-            Directory.CreateDirectory(folder);
+            _ = Directory.CreateDirectory(folder);
         }
         catch (Exception exception)
         {
