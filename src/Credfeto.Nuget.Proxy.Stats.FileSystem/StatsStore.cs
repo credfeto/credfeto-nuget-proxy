@@ -334,7 +334,7 @@ public sealed class StatsStore : IStatsRecorder, IStatsReader
     {
         try
         {
-            Directory.CreateDirectory(this._folder);
+            _ = Directory.CreateDirectory(this._folder);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
