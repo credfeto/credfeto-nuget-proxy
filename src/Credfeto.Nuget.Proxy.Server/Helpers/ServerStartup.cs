@@ -114,7 +114,7 @@ internal static class ServerStartup
 
         builder
             .Services.AddOptions<ProxyServerConfig>()
-            .Bind(section)
+            .Configure(options => ProxyServerConfigBinder.Bind(section: section, options: options))
             .Validate(
                 validation: ProxyServerConfigValidation.HasUpstreamUrls,
                 failureMessage: "Proxy:UpstreamUrls must contain at least one upstream URL"
