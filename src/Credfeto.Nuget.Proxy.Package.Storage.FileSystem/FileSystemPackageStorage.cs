@@ -130,7 +130,7 @@ public sealed class FileSystemPackageStorage : IPackageStorage
     {
         try
         {
-            Directory.CreateDirectory(folder);
+            _ = Directory.CreateDirectory(folder);
         }
         catch (Exception exception)
         {

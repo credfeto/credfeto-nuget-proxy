@@ -160,7 +160,7 @@ public sealed class FileSystemJsonStorageTests : LoggingFolderCleanupTestBase
         Uri requestUri = new("https://api.nuget.org/v3/corrupted.json");
 
         string dir = Path.Combine(path1: this.TempFolder, path2: "api.nuget.org/v3");
-        Directory.CreateDirectory(dir);
+        _ = Directory.CreateDirectory(dir);
         string filePath = Path.Combine(path1: dir, path2: "corrupted.json");
 
         await File.WriteAllTextAsync(
@@ -184,7 +184,7 @@ public sealed class FileSystemJsonStorageTests : LoggingFolderCleanupTestBase
         Uri requestUri = new("https://api.nuget.org/v3/corrupted-meta.json");
 
         string dir = Path.Combine(path1: this.TempFolder, path2: "api.nuget.org/v3");
-        Directory.CreateDirectory(dir);
+        _ = Directory.CreateDirectory(dir);
         string filePath = Path.Combine(path1: dir, path2: "corrupted-meta.json");
 
         await File.WriteAllTextAsync(
@@ -208,7 +208,7 @@ public sealed class FileSystemJsonStorageTests : LoggingFolderCleanupTestBase
         Uri requestUri = new("https://api.nuget.org/v3/oldfmt.json");
 
         string dir = Path.Combine(path1: this.TempFolder, path2: "api.nuget.org/v3");
-        Directory.CreateDirectory(dir);
+        _ = Directory.CreateDirectory(dir);
         string filePath = Path.Combine(path1: dir, path2: "oldfmt.json");
 
         await File.WriteAllTextAsync(
@@ -232,7 +232,7 @@ public sealed class FileSystemJsonStorageTests : LoggingFolderCleanupTestBase
         Uri requestUri = new("https://api.nuget.org/v3/whitespace.json");
 
         string dir = Path.Combine(path1: this.TempFolder, path2: "api.nuget.org/v3");
-        Directory.CreateDirectory(dir);
+        _ = Directory.CreateDirectory(dir);
         string filePath = Path.Combine(path1: dir, path2: "whitespace.json");
 
         await WriteBinaryFormatFileAsync(
@@ -290,7 +290,7 @@ public sealed class FileSystemJsonStorageTests : LoggingFolderCleanupTestBase
         Uri requestUri = new("https://api.nuget.org/v3/unreadable.json");
 
         string dir = Path.Combine(path1: this.TempFolder, path2: "api.nuget.org/v3");
-        Directory.CreateDirectory(dir);
+        _ = Directory.CreateDirectory(dir);
         string filePath = Path.Combine(path1: dir, path2: "unreadable.json");
 
         await File.WriteAllTextAsync(path: filePath, contents: "content", cancellationToken: cancellationToken);
@@ -323,7 +323,7 @@ public sealed class FileSystemJsonStorageTests : LoggingFolderCleanupTestBase
         Uri requestUri = new("https://api.nuget.org/v3/unreadable-meta.json");
 
         string dir = Path.Combine(path1: this.TempFolder, path2: "api.nuget.org/v3");
-        Directory.CreateDirectory(dir);
+        _ = Directory.CreateDirectory(dir);
         string filePath = Path.Combine(path1: dir, path2: "unreadable-meta.json");
 
         await File.WriteAllTextAsync(path: filePath, contents: "content", cancellationToken: cancellationToken);
@@ -356,7 +356,7 @@ public sealed class FileSystemJsonStorageTests : LoggingFolderCleanupTestBase
         Uri requestUri = new("https://api.nuget.org/v3/nodelete.json");
 
         string dir = Path.Combine(path1: this.TempFolder, path2: "api.nuget.org/v3");
-        Directory.CreateDirectory(dir);
+        _ = Directory.CreateDirectory(dir);
         string filePath = Path.Combine(path1: dir, path2: "nodelete.json");
 
         await File.WriteAllTextAsync(
@@ -395,7 +395,7 @@ public sealed class FileSystemJsonStorageTests : LoggingFolderCleanupTestBase
         CancellationToken cancellationToken = this.CancellationToken();
 
         string dir = Path.Combine(path1: this.TempFolder, path2: "api.nuget.org", path3: "v3");
-        Directory.CreateDirectory(dir);
+        _ = Directory.CreateDirectory(dir);
         File.SetUnixFileMode(path: dir, mode: UnixFileMode.UserRead | UnixFileMode.UserExecute);
 
         try

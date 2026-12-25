@@ -131,7 +131,7 @@ public sealed class StatsWorkerTests : LoggingFolderCleanupTestBase
     public async Task StartAsync_LoadsTheSavedStatsAsync()
     {
         CancellationToken cancellationToken = this.CancellationToken();
-        Directory.CreateDirectory(this._statsFolder);
+        _ = Directory.CreateDirectory(this._statsFolder);
         File.Copy(
             sourceFileName: Path.Combine(path1: AppContext.BaseDirectory, path2: "TestData", path3: "stats-v1.json"),
             destFileName: this.StatsFile
