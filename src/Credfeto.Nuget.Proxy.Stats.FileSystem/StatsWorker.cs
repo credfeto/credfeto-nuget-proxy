@@ -18,6 +18,14 @@ public sealed class StatsWorker : BackgroundService
         this._processor = processor;
     }
 
+    public override async Task StartAsync(CancellationToken cancellationToken)
+    {
+        // The host waits for StartAsync, so the saved stats are loaded before requests are recorded on top of them
+        await this._store.LoadAsync(cancellationToken);
+
+        await base.StartAsync(cancellationToken);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!this._store.Enabled)

@@ -128,6 +128,25 @@ public sealed class StatsWorkerTests : LoggingFolderCleanupTestBase
     }
 
     [Fact]
+    public async Task StartAsync_LoadsTheSavedStatsAsync()
+    {
+        CancellationToken cancellationToken = this.CancellationToken();
+        _ = Directory.CreateDirectory(this._statsFolder);
+        File.Copy(
+            sourceFileName: Path.Combine(path1: AppContext.BaseDirectory, path2: "TestData", path3: "stats-v1.json"),
+            destFileName: this.StatsFile
+        );
+        StatsStore store = this.CreateStore(enabled: true);
+        using StatsWorker worker = this.CreateWorker(store);
+
+        await worker.StartAsync(cancellationToken);
+
+        Assert.Equal(expected: 2, actual: store.GetStats(vulnerableOnly: false, since: null).Versions.Count);
+
+        await worker.StopAsync(cancellationToken);
+    }
+
+    [Fact]
     public async Task StartAsync_Disabled_CompletesWithoutRunningAsync()
     {
         CancellationToken cancellationToken = this.CancellationToken();
